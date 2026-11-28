@@ -119,6 +119,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // The target member's own privacy choice (Edit Profile) always wins.
+    const targetVisibility = target.contactVisibility ?? "after_accept";
+    const viewerIsAdmin = requester.role === "admin";
+    if (targetVisibility === "private" && !viewerIsAdmin) {
+      return NextResponse.json(
+        { error: "This member keeps their contact details private.", privateProfile: true },
+        { status: 403 }
+      );
+    }
+    if (targetVisibility === "open" || viewerIsAdmin) {
+      // Member opted to share openly (or the viewer is the platform admin) —
+      // reveal directly without spending an unlock from the plan budget.
+      return NextResponse.json({
+        unlocked: true,
+        alreadyUnlocked: false,
+        open: true,
+        contact: {
+          phone: target.phone,
+          email: target.email,
+          waliName: target.waliName,
+          waliPhone: target.waliPhone,
+          waliRelation: target.waliRelation,
+        },
+      });
+    }
+
     const subscription = await db.subscription.findFirst({
       where: { profileId: requesterId, status: "active" },
       orderBy: { startedAt: "desc" },

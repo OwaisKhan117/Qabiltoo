@@ -42,6 +42,10 @@ model Profile {
   waliPhone          String?
   waliRelation       String?
   relocate           Boolean   @default(false)
+  // Contact-details privacy preference chosen by the member in Edit Profile:
+  // "after_accept" (default — shared only after a proposal is accepted),
+  // "private" (never revealed to other members), "open" (visible to members).
+  contactVisibility  String    @default("after_accept")
   idVerified         Boolean   @default(false)
   verificationStatus String    @default("none") // none | pending | approved | rejected
   lastActive         DateTime  @default(now())

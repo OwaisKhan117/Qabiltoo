@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { View } from "@/lib/qabiltoo/types";
 import { cn } from "@/lib/utils";
 import { ContentTab } from "./content-tab";
+import { MembersTab } from "./members-tab";
 import { ModerationTab } from "./moderation-tab";
 import { OverviewTab, type AdminTabValue } from "./overview-tab";
 import { VerificationsTab } from "./verifications-tab";
@@ -132,6 +133,13 @@ export function AdminView({ navigate }: { navigate: (v: View) => void }) {
                 Overview
               </TabsTrigger>
               <TabsTrigger
+                value="members"
+                className="shrink-0 gap-1.5 rounded-lg px-3.5 py-1.5 text-sm text-emerald-200 data-[state=active]:bg-gold-500 data-[state=active]:text-emerald-950 data-[state=active]:shadow-none"
+              >
+                Members
+                <CountPill value={stats?.totalProfiles} />
+              </TabsTrigger>
+              <TabsTrigger
                 value="verifications"
                 className="shrink-0 gap-1.5 rounded-lg px-3.5 py-1.5 text-sm text-emerald-200 data-[state=active]:bg-gold-500 data-[state=active]:text-emerald-950 data-[state=active]:shadow-none"
               >
@@ -165,6 +173,9 @@ export function AdminView({ navigate }: { navigate: (v: View) => void }) {
               onRetry={() => refetch()}
               onGoTab={setTab}
             />
+          </TabsContent>
+          <TabsContent value="members" className="mt-0 focus-visible:outline-none">
+            <MembersTab navigate={navigate} />
           </TabsContent>
           <TabsContent value="verifications" className="mt-0 focus-visible:outline-none">
             <VerificationsTab />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, LockKeyhole } from "lucide-react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -38,6 +38,10 @@ const BrowseView = dynamic(
 );
 const ProfileDetailView = dynamic(
   () => import("./profile/profile-detail-view").then((m) => ({ default: m.ProfileDetailView })),
+  { loading: ViewLoader }
+);
+const EditProfileView = dynamic(
+  () => import("./profile/edit-profile-view").then((m) => ({ default: m.EditProfileView })),
   { loading: ViewLoader }
 );
 const SendInterestDialog = dynamic(
@@ -112,6 +116,7 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
       /* Warm the chunks for the most likely next views (login → My Profile,
          chat, auth + proposal dialogs) — fetched on idle, never blocks load */
       import("./profile/profile-detail-view").catch(() => {});
+      import("./profile/edit-profile-view").catch(() => {});
       import("./profile/send-interest-dialog").catch(() => {});
       import("./auth-dialog").catch(() => {});
       import("./chat/chat-view").catch(() => {});
@@ -271,6 +276,58 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
             isOwnProfile={user?.id === view.id}
           />
         )}
+
+        {view.name === "edit-profile" &&
+          (!user ? (
+            /* Logged-out visitors are redirected to sign-in */
+            <section
+              aria-label="Sign in required"
+              className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-4 text-center"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gold-500/10">
+                <LockKeyhole className="h-8 w-8 text-gold-600 dark:text-gold-400" aria-hidden />
+              </span>
+              <h1 className="font-display text-2xl font-bold">Sign in to edit your profile</h1>
+              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                Profile editing is available to members. Sign in — or create your free profile —
+                to update your details, photograph and contact preferences.
+              </p>
+              <Button className="rounded-full" onClick={() => setAuthOpen(true)}>
+                Sign In
+              </Button>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => navigate({ name: "landing" })}
+              >
+                Back to Home
+              </Button>
+            </section>
+          ) : user.id === view.id || user.role === "admin" ? (
+            <EditProfileView id={view.id} navigate={navigate} />
+          ) : (
+            /* Members may only edit their own profile — 403 for everyone else */
+            <section
+              aria-label="Access restricted"
+              className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-4 text-center"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive/10">
+                <ShieldAlert className="h-8 w-8 text-destructive" aria-hidden />
+              </span>
+              <h1 className="font-display text-2xl font-bold">403 — Not your profile</h1>
+              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                You can only edit your own profile. If you believe a profile needs correction,
+                please report it or contact the platform team.
+              </p>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => navigate({ name: "profile", id: view.id })}
+              >
+                View Profile
+              </Button>
+            </section>
+          ))}
 
         {view.name === "register" && <RegisterView navigate={navigate} />}
 

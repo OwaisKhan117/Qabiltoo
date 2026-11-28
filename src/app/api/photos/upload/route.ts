@@ -34,12 +34,19 @@ export async function POST(req: NextRequest) {
     const form = await req.formData();
     const file = form.get("file");
     const profileId = String(form.get("profileId") ?? "").trim();
+    const requesterId = String(form.get("requesterId") ?? "").trim();
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "A photo file is required." }, { status: 400 });
     }
     if (!profileId) {
       return NextResponse.json({ error: "profileId is required." }, { status: 400 });
+    }
+    if (!requesterId) {
+      return NextResponse.json(
+        { error: "Please sign in to upload photos." },
+        { status: 401 }
+      );
     }
     const ext = ALLOWED_TYPES[file.type];
     if (!ext) {
@@ -55,12 +62,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const profile = await db.profile.findUnique({
-      where: { id: profileId },
-      select: { id: true },
-    });
+    // Ownership: a member may only add photos to their own profile.
+    // The platform admin may manage any member's photos.
+    const [requester, profile] = await Promise.all([
+      db.profile.findUnique({
+        where: { id: requesterId },
+        select: { id: true, role: true },
+      }),
+      db.profile.findUnique({
+        where: { id: profileId },
+        select: { id: true },
+      }),
+    ]);
     if (!profile) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+    }
+    if (!requester) {
+      return NextResponse.json(
+        { error: "Please sign in to upload photos." },
+        { status: 401 }
+      );
+    }
+    if (requester.id !== profileId && requester.role !== "admin") {
+      return NextResponse.json(
+        { error: "You can only upload photos to your own profile." },
+        { status: 403 }
+      );
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -105,13 +132,21 @@ export async function POST(req: NextRequest) {
         fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
         url = `/uploads/${fileName}`;
       } catch {
-        return NextResponse.json(
-          {
-            error:
-              "Photo storage is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_KEY to enable uploads.",
-          },
-          { status: 501 }
-        );
+        // ── 3) Serverless fallback (read-only filesystem, e.g. Vercel): ────
+        //    keep the edited profile working everywhere by storing the image
+        //    as an inline data URL (still a URL string — no binaries column).
+        //    Guard the size so list responses stay light; the client
+        //    downscales photos before upload, so this is rarely hit.
+        if (buffer.length > 600_000) {
+          return NextResponse.json(
+            {
+              error:
+                "Photo storage is not configured and the image is too large for the inline fallback. Please use a smaller photo (under 600 KB).",
+            },
+            { status: 413 }
+          );
+        }
+        url = `data:${file.type};base64,${buffer.toString("base64")}`;
       }
     }
 

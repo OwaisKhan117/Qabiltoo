@@ -134,7 +134,7 @@ const formatDayLong = (iso: string) =>
 
 /* ── Tab ──────────────────────────────────────────────────────── */
 
-export type AdminTabValue = "overview" | "verifications" | "moderation" | "content";
+export type AdminTabValue = "overview" | "members" | "verifications" | "moderation" | "content";
 
 export function OverviewTab({
   stats,

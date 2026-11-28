@@ -495,8 +495,8 @@ export function ProfileDetailView({
               <div className="flex items-center gap-2 rounded-xl border border-gold-500/40 bg-gold-50 px-4 py-2.5 text-sm text-gold-800 dark:bg-gold-500/10 dark:text-gold-300">
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden />
                 <span>
-                  This is you — your profile as members see it. Update your details anytime from
-                  the onboarding flow.
+                  This is you — your profile as members see it. Use Edit Profile to update your
+                  details, photograph and contact preferences anytime.
                 </span>
               </div>
             )}
@@ -555,10 +555,10 @@ export function ProfileDetailView({
                 {isOwnProfile ? (
                   <Button
                     size="lg"
-                    disabled
-                    className="h-13 flex-1 rounded-full bg-muted text-muted-foreground"
+                    onClick={() => navigate({ name: "edit-profile", id: profile.id })}
+                    className="h-13 flex-1 rounded-full bg-emerald-700 text-base font-bold text-white shadow-lg shadow-emerald-700/25 hover:bg-emerald-800"
                   >
-                    <PencilLine className="h-4 w-4" aria-hidden /> Your Profile
+                    <PencilLine className="h-5 w-5" aria-hidden /> Edit Profile
                   </Button>
                 ) : (
                   <motion.div

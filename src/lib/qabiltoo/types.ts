@@ -3,6 +3,8 @@
 export type VerificationTier = "blue" | "green" | "gold";
 export type SubscriptionTier = "Free" | "Silver" | "Gold" | "Assisted" | "Unlimited";
 export type OnBehalfOf = "self" | "family";
+/** Contact-details privacy preference (chosen in Edit Profile). */
+export type ContactVisibility = "after_accept" | "private" | "open";
 
 export interface Profile {
   id: string;
@@ -39,6 +41,8 @@ export interface Profile {
   waliPhone: string | null;
   waliRelation: string | null;
   relocate: boolean;
+  /** Optional in the type because persisted auth-store data may predate the field. */
+  contactVisibility?: ContactVisibility;
   idVerified: boolean;
   verificationStatus: "none" | "pending" | "approved" | "rejected";
   lastActive: string;
@@ -225,6 +229,7 @@ export type View =
   | { name: "register" }
   | { name: "interests" }
   | { name: "profile"; id: string }
+  | { name: "edit-profile"; id: string }
   | { name: "chat"; withId?: string }
   | { name: "trust" }
   | { name: "pricing" }
@@ -285,6 +290,34 @@ export function timeAgo(iso: string): string {
   const d = Math.floor(h / 24);
   if (d < 30) return `${d}d`;
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/* ── Contact privacy options (Edit Profile) ───────────────── */
+
+export const CONTACT_VISIBILITY_OPTIONS: {
+  value: ContactVisibility;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "after_accept",
+    label: "After proposal accepted",
+    description: "Details are shared only after you kindly accept a proposal (recommended).",
+  },
+  {
+    value: "private",
+    label: "Keep private",
+    description: "Your phone and email are never revealed to other members.",
+  },
+  {
+    value: "open",
+    label: "Visible to members",
+    description: "Signed-in members may view your contact details directly.",
+  },
+];
+
+export function contactVisibilityOf(v: string | null | undefined): ContactVisibility {
+  return v === "private" || v === "open" ? v : "after_accept";
 }
 
 export const VERIFICATION_TIER_META: Record<

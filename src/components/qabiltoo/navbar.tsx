@@ -11,6 +11,7 @@ import {
   Menu,
   Heart,
   LogOut,
+  PencilLine,
   UserRound,
   Sparkles,
   Bell,
@@ -311,6 +312,9 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                     <DropdownMenuItem onClick={() => navigate({ name: "profile", id: user.id })}>
                       <UserRound className="h-4 w-4" /> My Profile
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate({ name: "edit-profile", id: user.id })}>
+                      <PencilLine className="h-4 w-4" /> Edit Profile
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => navigate({ name: "interests" })}>
                       <Heart className="h-4 w-4" /> Proposals & Matches
                     </DropdownMenuItem>
@@ -451,6 +455,15 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                         className="rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-muted"
                       >
                         My Profile
+                      </button>
+                      <button
+                        onClick={() => {
+                          navigate({ name: "edit-profile", id: user.id });
+                          setMobileOpen(false);
+                        }}
+                        className="rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-muted"
+                      >
+                        Edit Profile
                       </button>
                       <button
                         onClick={() => {
