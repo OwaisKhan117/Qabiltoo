@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
+
+const viewSchema = z.object({
+  viewerId: z.string().min(1).max(64),
+  profileId: z.string().min(1).max(64),
+});
 
 /** Record a profile view (deduped per viewer+profile within 24h). */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const viewerId: string | undefined = body?.viewerId;
-    const profileId: string | undefined = body?.profileId;
+    const parsed = viewSchema.safeParse(await req.json());
+    const viewerId = parsed.success ? parsed.data.viewerId : undefined;
+    const profileId = parsed.success ? parsed.data.profileId : undefined;
     if (!viewerId || !profileId || viewerId === profileId) {
       return NextResponse.json({ ok: true, skipped: true });
     }

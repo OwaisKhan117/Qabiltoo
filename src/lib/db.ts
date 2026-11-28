@@ -1,19 +1,35 @@
 import fs from "fs";
 import path from "path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient as SQLiteClient } from "@prisma/client";
+import { PrismaClient as PostgresClient } from "@/generated/prisma-pg";
 
 /**
- * Runtime database resolution — makes the demo work everywhere with zero config:
+ * Runtime database resolution — two modes, zero config:
  *
- * - Local / sandbox: uses DATABASE_URL or the committed demo db (db/custom.db).
- * - Serverless (Vercel): /var/task is read-only and /tmp starts empty.
- *   The seeded demo database ships inside the deployment bundle, so on first
- *   use we copy it to a writable location (/tmp). Every instance gets a fresh,
- *   fully-seeded demo database — writes work and data resets on cold starts.
+ * 1. PostgreSQL (production): when DATABASE_URL is a postgres:// (or
+ *    postgresql://) URL — Supabase, Neon or any Postgres — the app talks to
+ *    the real database using the PostgreSQL client generated from
+ *    prisma/schema.postgres.prisma. Secrets come from the environment only.
+ *
+ * 2. SQLite demo (default): the seeded demo database ships inside the
+ *    deployment bundle, so the demo works everywhere:
+ *    - Local / sandbox: DATABASE_URL or the committed db (db/custom.db).
+ *    - Serverless (Vercel): /var/task is read-only and /tmp starts empty,
+ *      so on first use we copy the bundled db to a writable location (/tmp).
+ *      Writes work and data resets on cold starts.
+ *
+ * Both Prisma clients are generated from schemas with identical model and
+ * field names, so the rest of the app is provider-agnostic.
  */
+
+type Db = InstanceType<typeof SQLiteClient>;
 
 const BUNDLED_DB = path.join(process.cwd(), "db", "custom.db");
 const MIN_SEEDED_SIZE = 4096; // an initialised SQLite file is always larger than one page
+
+function isPostgresUrl(url: string): boolean {
+  return /^postgres(ql)?:\/\//i.test(url.trim());
+}
 
 function isSeeded(file: string): boolean {
   try {
@@ -71,22 +87,38 @@ function resolveDbFile(): string {
   return bundledAvailable ? BUNDLED_DB : (configured ?? BUNDLED_DB);
 }
 
-const dbFile = resolveDbFile();
-const datasourceUrl = `file:${dbFile}`;
+function createDb(): Db {
+  const url = process.env.DATABASE_URL?.trim() ?? "";
 
-if (process.env.NODE_ENV !== "test") {
-  console.log(`[qabiltoo] database → ${dbFile}`);
-}
+  // ── PostgreSQL (production: Supabase / Neon) ────────────────────────────
+  if (isPostgresUrl(url)) {
+    if (process.env.NODE_ENV !== "test") {
+      console.log("[qabiltoo] database → postgresql (external)");
+    }
+    // Identical model surface — safe cast keeps a single Db type app-wide.
+    return new PostgresClient({
+      datasources: { db: url },
+      log: process.env.NODE_ENV === "production" ? ["error"] : ["query"],
+    }) as unknown as Db;
+  }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
+  // ── SQLite demo (default) ───────────────────────────────────────────────
+  const dbFile = resolveDbFile();
+  const datasourceUrl = `file:${dbFile}`;
 
-export const db =
-  globalForPrisma.prisma ??
-  new PrismaClient({
+  if (process.env.NODE_ENV !== "test") {
+    console.log(`[qabiltoo] database → ${dbFile}`);
+  }
+  return new SQLiteClient({
     datasourceUrl,
     log: process.env.NODE_ENV === "production" ? ["error"] : ["query"],
   });
+}
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: Db | undefined;
+};
+
+export const db: Db = globalForPrisma.prisma ?? createDb();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;

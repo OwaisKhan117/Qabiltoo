@@ -18,11 +18,23 @@ import {
   LayoutDashboard,
   Users,
   HandHeart,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMounted } from "@/hooks/use-mounted";
 import { toast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +76,46 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
   function handleLogout() {
     logout();
     navigate({ name: "landing" });
+  }
+
+  /* ── Account deletion (removes the user's data on the backend) ───── */
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  async function handleDeleteAccount() {
+    if (!user || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId: user.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          variant: "destructive",
+          title: "Couldn't delete account",
+          description: data.error ?? "Please try again in a moment.",
+        });
+        return;
+      }
+      logout();
+      setDeleteOpen(false);
+      navigate({ name: "landing" });
+      toast({
+        title: "Account deleted",
+        description: "Your profile and all your data have been permanently removed. Fi amanillah.",
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Couldn't delete account",
+        description: "Please try again in a moment.",
+      });
+    } finally {
+      setDeletingAccount(false);
+    }
   }
 
   /* ── Notifications (poll + realtime invalidation) ─────────── */
@@ -277,8 +329,49 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                     <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                       <LogOut className="h-4 w-4" /> Sign out
                     </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        setDeleteOpen(true);
+                      }}
+                      className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                    >
+                      <Trash2 className="h-4 w-4" /> Delete Account
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                {/* Account deletion — rendered outside the menu so it survives menu close */}
+                <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This permanently removes your profile, photos, proposals, messages and
+                        all other data. This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel disabled={deletingAccount}>Keep my account</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleDeleteAccount();
+                        }}
+                        disabled={deletingAccount}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        {deletingAccount ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" /> Deleting…
+                          </>
+                        ) : (
+                          "Delete forever"
+                        )}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </>
             ) : (
               <div className="hidden items-center gap-2 md:flex">
@@ -385,6 +478,15 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                         className="rounded-xl px-4 py-3 text-left text-sm font-medium text-destructive hover:bg-destructive/10"
                       >
                         Sign out
+                      </button>
+                      <button
+                        onClick={() => {
+                          setMobileOpen(false);
+                          setDeleteOpen(true);
+                        }}
+                        className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-medium text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="h-4 w-4" /> Delete Account
                       </button>
                     </>
                   ) : (

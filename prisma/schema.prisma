@@ -56,11 +56,159 @@ model Profile {
   notifications      Notification[]
   verificationRequests VerificationRequest[]
   reportsAgainst     Report[]  @relation("ReportsAgainst")
+  account            User?
+  subscriptions      Subscription[]
+  payments           Payment[]
+  photoRecords       Photo[]
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@index([gender])
   @@index([city])
+  @@index([state])
+}
+
+/// Auth credentials + role. Passwords are stored as bcrypt hashes — never plain text.
+/// One-to-one with Profile (shared across the demo SQLite and production PostgreSQL schemas).
+model User {
+  id           String    @id @default(cuid())
+  profileId    String    @unique
+  email        String?   @unique
+  phone        String?   @unique
+  passwordHash String? // bcrypt hash ($2b$…) — set for password accounts, null for OTP-only accounts
+  role         String    @default("user") // "user" | "admin" — enforced on the backend
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  profile      Profile   @relation(fields: [profileId], references: [id])
+
+  @@index([role])
+}
+
+/// Indian states for the cascading location dropdowns.
+model State {
+  id     Int    @id @default(autoincrement())
+  name   String @unique
+  cities City[]
+}
+
+/// Indian cities, scoped to a state.
+model City {
+  id      Int   @id @default(autoincrement())
+  name    String
+  stateId Int
+  state   State @relation(fields: [stateId], references: [id])
+
+  @@unique([stateId, name])
+  @@index([name])
+  @@index([stateId])
+}
+
+/// Membership plans (Silver/Gold/Assisted × 3/6 months + Unlimited).
+model Plan {
+  id             String         @id // stable plan id, e.g. "gold-3m"
+  tier           String // Silver | Gold | Assisted | Unlimited
+  name           String
+  duration       String
+  durationMonths Int? // null = no expiry (Unlimited)
+  price          Int // INR
+  contactUnlocks Int            @default(0) // -1 = unlimited contact unlocks
+  features       String         @default("[]") // JSON string array
+  popular        Boolean        @default(false)
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  subscriptions  Subscription[]
+}
+
+/// An active membership for a profile.
+model Subscription {
+  id         String    @id @default(cuid())
+  profileId  String
+  planId     String
+  status     String    @default("active") // active | expired | cancelled
+  startedAt  DateTime  @default(now())
+  expiresAt  DateTime? // null = valid until you find your match
+  autoRenew  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  profile    Profile   @relation(fields: [profileId], references: [id])
+  plan       Plan      @relation(fields: [planId], references: [id])
+  payments   Payment[]
+
+  @@index([profileId])
+  @@index([status])
+  @@index([planId])
+}
+
+/// Payment record for a subscription (demo gateway; real gateway plugs in later).
+model Payment {
+  id             String        @id @default(cuid())
+  profileId      String
+  subscriptionId String?
+  amount         Int
+  currency       String        @default("INR")
+  status         String        @default("captured") // pending | captured | failed | refunded
+  gateway        String        @default("demo") // demo | razorpay | stripe
+  gatewayRef     String?
+  createdAt      DateTime      @default(now())
+  profile        Profile       @relation(fields: [profileId], references: [id])
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  @@index([profileId])
+  @@index([status])
+}
+
+/// Profile photos. Only the URL is stored — binaries live in object storage.
+model Photo {
+  id        String   @id @default(cuid())
+  profileId String
+  url       String
+  isPrimary Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  profile   Profile  @relation(fields: [profileId], references: [id])
+
+  @@index([profileId])
+}
+
+/// A chat thread between two profiles (threadKey = sorted "idA:idB").
+model Conversation {
+  id             String    @id @default(cuid())
+  threadKey      String    @unique
+  participantAId String
+  participantBId String
+  lastMessageAt  DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([participantAId])
+  @@index([participantBId])
+  @@index([lastMessageAt])
+}
+
+/// Contact-details unlock ledger — enforces the per-plan unlock limit.
+model ContactUnlock {
+  id             String   @id @default(cuid())
+  requesterId    String
+  targetId       String
+  subscriptionId String?
+  createdAt      DateTime @default(now())
+
+  @@unique([requesterId, targetId])
+  @@index([requesterId])
+  @@index([targetId])
+}
+
+/// A block relationship — blocked profiles disappear from discovery and chat.
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
 }
 
 model Interest {

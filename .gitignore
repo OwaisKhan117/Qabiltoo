@@ -60,3 +60,6 @@ server.log
 /download
 /.zscripts/
 /upload/
+
+# generated prisma postgres client (built by postinstall)
+/src/generated

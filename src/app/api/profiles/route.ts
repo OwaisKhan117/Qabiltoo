@@ -40,8 +40,24 @@ export async function GET(req: NextRequest) {
     const oppositeGender =
       viewerGender === "male" ? "female" : viewerGender === "female" ? "male" : null;
 
+    // ── Blocks: profiles this viewer blocked, and profiles who blocked the
+    //    viewer, never appear in discovery (city priority still applies). ──
+    let blockedIds: string[] = [];
+    if (viewer) {
+      const blocks = await db.block.findMany({
+        where: { OR: [{ blockerId: viewer.id }, { blockedId: viewer.id }] },
+        select: { blockerId: true, blockedId: true },
+      });
+      blockedIds = [
+        ...new Set(
+          blocks.map((b) => (b.blockerId === viewer.id ? b.blockedId : b.blockerId))
+        ),
+      ];
+    }
+
     const where: Record<string, unknown> = {};
     where.role = { not: "admin" }; // operations accounts never appear in member discovery
+    if (blockedIds.length) where.id = { notIn: blockedIds };
     if (oppositeGender) {
       where.gender = oppositeGender;
     } else if (gender === "male" || gender === "female") {

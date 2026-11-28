@@ -18,7 +18,17 @@ export async function requireAdminId(req: NextRequest): Promise<string | null> {
       where: { id },
       select: { role: true },
     });
-    return profile?.role === "admin" ? id : null;
+    if (profile?.role !== "admin") return null;
+
+    // Role-based access is enforced against BOTH the profile and the users
+    // table (the auth source of truth) when an account row exists.
+    const account = await db.user.findUnique({
+      where: { profileId: id },
+      select: { role: true, isActive: true },
+    });
+    if (account && (!account.isActive || account.role !== "admin")) return null;
+
+    return id;
   } catch {
     return null;
   }

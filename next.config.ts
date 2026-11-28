@@ -2,9 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  /* Ship the seeded demo database inside serverless bundles (Vercel etc.) */
+  /* Ship the seeded demo database + generated PostgreSQL Prisma client inside
+     serverless bundles (Vercel etc.). The SQLite demo db powers the demo; the
+     PostgreSQL client activates automatically when DATABASE_URL is postgres://. */
   outputFileTracingIncludes: {
-    "/**": ["./db/custom.db"],
+    "/**": ["./db/custom.db", "./src/generated/**"],
   },
   typescript: {
     ignoreBuildErrors: true,

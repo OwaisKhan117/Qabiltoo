@@ -2,8 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeProfile } from "@/lib/qabiltoo/serialize";
 import { z } from "zod";
+import { limitFromEnv, rateLimit, windowFromEnv } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+/** Chat is only available between a groom and a bride. */
+function isOppositeGenderPair(a: { gender: string }, b: { gender: string }): boolean {
+  const valid = (g: string) => g === "male" || g === "female";
+  return valid(a.gender) && valid(b.gender) && a.gender !== b.gender;
+}
+
+/** True when either side has blocked the other — such pairs never interact. */
+async function isBlockedPair(aId: string, bId: string): Promise<boolean> {
+  const blocks = await db.block.findMany({
+    where: {
+      OR: [
+        { blockerId: aId, blockedId: bId },
+        { blockerId: bId, blockedId: aId },
+      ],
+    },
+    select: { id: true },
+  });
+  return blocks.length > 0;
+}
 
 /**
  * GET /api/messages?me=X&with=Y      → full thread (marks incoming read)
@@ -110,12 +131,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Cannot message yourself" }, { status: 400 });
     }
 
+    // ── Rate limiting per sender (chat spam guard) ──────────────────────
+    const rl = rateLimit(
+      `chat:${fromId}`,
+      limitFromEnv("RATE_LIMIT_CHAT_MAX", 20),
+      windowFromEnv("RATE_LIMIT_CHAT_WINDOW_MS", 60_000)
+    );
+    if (!rl.ok) {
+      return NextResponse.json(
+        { error: "You are sending messages too quickly. Please slow down." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const [from, to] = await Promise.all([
       db.profile.findUnique({ where: { id: fromId } }),
       db.profile.findUnique({ where: { id: toId } }),
     ]);
     if (!from || !to) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+    }
+
+    // Chat only between groom and bride (enforced at the query level)
+    if (!isOppositeGenderPair(from, to)) {
+      return NextResponse.json(
+        { error: "Chat is only available between a groom and a bride." },
+        { status: 403 }
+      );
+    }
+
+    // Blocked pairs can never chat
+    if (await isBlockedPair(fromId, toId)) {
+      return NextResponse.json(
+        { error: "You cannot message this profile." },
+        { status: 403 }
+      );
     }
 
     // Only mutual-accepted pairs may chat (guardian of halal interaction)
@@ -134,7 +184,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Message + recipient notification are independent writes → run in parallel
+    const now = new Date();
+    const [fromId0, toId0] = [fromId, toId].sort();
+
+    // Message + recipient notification + conversation touch are independent writes → parallel
     const [message] = await Promise.all([
       db.message.create({
         data: {
@@ -151,6 +204,16 @@ export async function POST(req: NextRequest) {
           title: `${from.fullName.split(" ")[0]} sent you a message`,
           body: body.slice(0, 80),
         },
+      }),
+      db.conversation.upsert({
+        where: { threadKey: [fromId, toId].sort().join(":") },
+        create: {
+          threadKey: [fromId, toId].sort().join(":"),
+          participantAId: fromId0,
+          participantBId: toId0,
+          lastMessageAt: now,
+        },
+        update: { lastMessageAt: now },
       }),
     ]);
 

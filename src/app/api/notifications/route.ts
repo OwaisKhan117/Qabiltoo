@@ -1,14 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
+const getSchema = z.object({ profileId: z.string().min(1).max(64) });
+const markReadSchema = z.object({ profileId: z.string().min(1).max(64) });
+
 export async function GET(req: NextRequest) {
   try {
-    const profileId = req.nextUrl.searchParams.get("profileId");
-    if (!profileId) {
+    const parsed = getSchema.safeParse({
+      profileId: req.nextUrl.searchParams.get("profileId") ?? "",
+    });
+    if (!parsed.success) {
       return NextResponse.json({ error: "profileId required" }, { status: 400 });
     }
+    const profileId = parsed.data.profileId;
     const notifications = await db.notification.findMany({
       where: { profileId },
       orderBy: { createdAt: "desc" },
@@ -24,13 +31,12 @@ export async function GET(req: NextRequest) {
 /** Mark all notifications read for a profile */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const profileId: string | undefined = body?.profileId;
-    if (!profileId) {
+    const parsed = markReadSchema.safeParse(await req.json());
+    if (!parsed.success) {
       return NextResponse.json({ error: "profileId required" }, { status: 400 });
     }
     await db.notification.updateMany({
-      where: { profileId, read: false },
+      where: { profileId: parsed.data.profileId, read: false },
       data: { read: true },
     });
     return NextResponse.json({ ok: true });

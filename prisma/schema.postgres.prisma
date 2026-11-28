@@ -1,0 +1,385 @@
+// ─── Qabiltoo — PostgreSQL (production) schema ──────────────────────────────
+//
+// This schema mirrors `prisma/schema.prisma` model-for-model (identical model
+// and field names, so the same application code runs against both) but:
+//   • provider  = postgresql  (Supabase / Neon)
+//   • tables    = @@map'ed to the canonical snake_case names
+//   • client    = generated to src/generated/prisma-pg
+//
+// Commands:
+//   bun run db:generate:pg   → prisma generate  --schema prisma/schema.postgres.prisma
+//   bun run db:migrate:pg    → prisma migrate deploy --schema prisma/schema.postgres.prisma
+//   bun run db:seed:pg       → DATABASE_URL=postgres://… bun scripts/seed.ts
+//
+// The demo build (sandbox / Vercel demo deployment) keeps using the bundled
+// SQLite database — set DATABASE_URL to a postgres:// URL to switch the whole
+// app to PostgreSQL at runtime, zero code changes.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma-pg"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// users — auth credentials + role. Passwords are bcrypt hashes, never plain text.
+model User {
+  id           String    @id @default(cuid())
+  profileId    String    @unique
+  email        String?   @unique
+  phone        String?   @unique
+  passwordHash String?
+  role         String    @default("user") // "user" | "admin" — enforced on the backend
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  profile      Profile   @relation(fields: [profileId], references: [id])
+
+  @@index([role])
+  @@map("users")
+}
+
+/// profiles — matrimonial profiles (1:1 with users).
+model Profile {
+  id                 String    @id @default(cuid())
+  fullName           String
+  gender             String // "male" | "female"
+  age                Int
+  height             String
+  city               String
+  state              String
+  country            String    @default("India")
+  education          String
+  profession         String
+  income             String?
+  maritalStatus      String
+  sect               String?
+  religiousLevel     String?
+  namaz              String?
+  quranLevel         String?
+  hijabBeard         String?
+  about              String
+  partnerPreference  String?
+  familyInfo         String?
+  image              String
+  photos             String    @default("[]") // JSON string array of image URLs (binaries live in object storage)
+  email              String?   @unique
+  phone              String?   @unique
+  isDemo             Boolean   @default(false)
+  onBehalfOf         String    @default("self")
+  role               String    @default("member") // "member" | "admin"
+  verificationTier   String    @default("blue")
+  trustScore         Int       @default(40)
+  tier               String    @default("Free")
+  waliName           String?
+  waliPhone          String?
+  waliRelation       String?
+  relocate           Boolean   @default(false)
+  idVerified         Boolean   @default(false)
+  verificationStatus String    @default("none")
+  lastActive         DateTime  @default(now())
+  interestsReceived  Interest[] @relation("ReceivedInterests")
+  interestsSent      Interest[] @relation("SentInterests")
+  viewsReceived      ProfileView[] @relation("ReceivedViews")
+  viewsSent          ProfileView[] @relation("SentViews")
+  messagesSent       Message[] @relation("SentMessages")
+  messagesReceived   Message[] @relation("ReceivedMessages")
+  savedProfiles      SavedProfile[] @relation("SavedProfiles")
+  savedBy            SavedProfile[] @relation("SavedBy")
+  notifications      Notification[]
+  verificationRequests VerificationRequest[]
+  reportsAgainst     Report[]  @relation("ReportsAgainst")
+  account            User?
+  subscriptions      Subscription[]
+  payments           Payment[]
+  photoRecords       Photo[]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([gender])
+  @@index([city])
+  @@index([state])
+  @@map("profiles")
+}
+
+/// photos — one row per photo; only the URL is stored.
+model Photo {
+  id        String   @id @default(cuid())
+  profileId String
+  url       String
+  isPrimary Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  profile   Profile  @relation(fields: [profileId], references: [id])
+
+  @@index([profileId])
+  @@map("photos")
+}
+
+/// states — all Indian states for the dropdowns.
+model State {
+  id     Int    @id @default(autoincrement())
+  name   String @unique
+  cities City[]
+
+  @@map("states")
+}
+
+/// cities — Indian cities scoped to a state.
+model City {
+  id      Int   @id @default(autoincrement())
+  name    String
+  stateId Int
+  state   State @relation(fields: [stateId], references: [id])
+
+  @@unique([stateId, name])
+  @@index([name])
+  @@index([stateId])
+  @@map("cities")
+}
+
+/// plans — the membership catalogue (seeded from the pricing page).
+model Plan {
+  id             String         @id
+  tier           String
+  name           String
+  duration       String
+  durationMonths Int?
+  price          Int
+  contactUnlocks Int            @default(0) // -1 = unlimited
+  features       String         @default("[]")
+  popular        Boolean        @default(false)
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  subscriptions  Subscription[]
+
+  @@map("plans")
+}
+
+/// subscriptions — active memberships per profile.
+model Subscription {
+  id         String    @id @default(cuid())
+  profileId  String
+  planId     String
+  status     String    @default("active")
+  startedAt  DateTime  @default(now())
+  expiresAt  DateTime?
+  autoRenew  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  profile    Profile   @relation(fields: [profileId], references: [id])
+  plan       Plan      @relation(fields: [planId], references: [id])
+  payments   Payment[]
+
+  @@index([profileId])
+  @@index([status])
+  @@index([planId])
+  @@map("subscriptions")
+}
+
+/// payments — payment ledger (demo gateway; Razorpay/Stripe plugs in later).
+model Payment {
+  id             String        @id @default(cuid())
+  profileId      String
+  subscriptionId String?
+  amount         Int
+  currency       String        @default("INR")
+  status         String        @default("captured")
+  gateway        String        @default("demo")
+  gatewayRef     String?
+  createdAt      DateTime      @default(now())
+  profile        Profile       @relation(fields: [profileId], references: [id])
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  @@index([profileId])
+  @@index([status])
+  @@map("payments")
+}
+
+/// conversations — chat threads (threadKey = sorted "idA:idB").
+model Conversation {
+  id             String    @id @default(cuid())
+  threadKey      String    @unique
+  participantAId String
+  participantBId String
+  lastMessageAt  DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([participantAId])
+  @@index([participantBId])
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+/// messages — chat messages.
+model Message {
+  id        String    @id @default(cuid())
+  threadKey String
+  fromId    String
+  toId      String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  from      Profile   @relation("SentMessages", fields: [fromId], references: [id])
+  to        Profile   @relation("ReceivedMessages", fields: [toId], references: [id])
+
+  @@index([threadKey])
+  @@index([toId])
+  @@index([fromId])
+  @@map("messages")
+}
+
+/// interests — proposals between profiles.
+model Interest {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  message   String?
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  from      Profile  @relation("SentInterests", fields: [fromId], references: [id])
+  to        Profile  @relation("ReceivedInterests", fields: [toId], references: [id])
+
+  @@index([fromId])
+  @@index([toId])
+  @@map("interests")
+}
+
+/// blocks — blocked pairs are excluded from discovery and chat.
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+/// reports — moderation reports against profiles.
+model Report {
+  id           String    @id @default(cuid())
+  reporterId   String?
+  reporterName String
+  profileId    String
+  reason       String
+  details      String?
+  status       String    @default("open")
+  action       String    @default("none")
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+  profile      Profile   @relation("ReportsAgainst", fields: [profileId], references: [id])
+
+  @@index([status])
+  @@index([profileId])
+  @@map("reports")
+}
+
+/// notifications — per-profile notifications.
+model Notification {
+  id        String   @id @default(cuid())
+  profileId String
+  type      String
+  title     String
+  body      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  profile   Profile  @relation(fields: [profileId], references: [id])
+
+  @@index([profileId])
+  @@map("notifications")
+}
+
+/// contact_unlocks — ledger enforcing the per-plan contact-details limit.
+model ContactUnlock {
+  id             String   @id @default(cuid())
+  requesterId    String
+  targetId       String
+  subscriptionId String?
+  createdAt      DateTime @default(now())
+
+  @@unique([requesterId, targetId])
+  @@index([requesterId])
+  @@index([targetId])
+  @@map("contact_unlocks")
+}
+
+/// profile_views — who viewed which profile.
+model ProfileView {
+  id        String   @id @default(cuid())
+  viewerId  String
+  profileId String
+  createdAt DateTime @default(now())
+  viewer    Profile  @relation("SentViews", fields: [viewerId], references: [id])
+  profile   Profile  @relation("ReceivedViews", fields: [profileId], references: [id])
+
+  @@index([profileId])
+  @@index([viewerId])
+  @@map("profile_views")
+}
+
+/// saved_profiles — bookmarks.
+model SavedProfile {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  createdAt DateTime @default(now())
+  from      Profile  @relation("SavedProfiles", fields: [fromId], references: [id])
+  to        Profile  @relation("SavedBy", fields: [toId], references: [id])
+
+  @@unique([fromId, toId])
+  @@index([fromId])
+  @@map("saved_profiles")
+}
+
+/// otp_codes — phone OTP login codes.
+model OtpCode {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone])
+  @@map("otp_codes")
+}
+
+/// verification_requests — ID verification queue.
+model VerificationRequest {
+  id         String    @id @default(cuid())
+  profileId  String
+  docType    String
+  docRef     String
+  status     String    @default("pending")
+  createdAt  DateTime  @default(now())
+  reviewedAt DateTime?
+  profile    Profile   @relation(fields: [profileId], references: [id])
+
+  @@index([status])
+  @@map("verification_requests")
+}
+
+/// success_stories — published stories.
+model SuccessStory {
+  id          String   @id @default(cuid())
+  coupleNames String
+  title       String
+  quote       String
+  story       String
+  image       String
+  city        String
+  country     String   @default("India")
+  marriedAt   String
+  featured    Boolean  @default(false)
+  approved    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@map("success_stories")
+}
