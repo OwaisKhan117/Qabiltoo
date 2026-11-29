@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { BadgeCheck, HeartHandshake, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
 import { SectionHeading } from "../shared/section-heading";
 import { Reveal } from "../shared/reveal";
@@ -38,13 +38,13 @@ const BADGES: TrustBadge[] = [
 function PulseRing() {
   return (
     <span className="pointer-events-none absolute inset-0" aria-hidden="true">
-      <motion.span
+      <m.span
         className="absolute inset-0 rounded-2xl border border-gold-400/60"
         initial={{ opacity: 0.7, scale: 1 }}
         animate={{ opacity: 0, scale: 1.35 }}
         transition={{ duration: 3, repeat: Infinity, ease: "easeOut", delay: 0.6 }}
       />
-      <motion.span
+      <m.span
         className="absolute inset-0 rounded-2xl border border-gold-400/40"
         initial={{ opacity: 0.6, scale: 1 }}
         animate={{ opacity: 0, scale: 1.35 }}

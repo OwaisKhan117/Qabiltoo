@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { LazyMotion } from "framer-motion";
 import { ShieldAlert, LockKeyhole } from "lucide-react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,13 @@ const AuthDialog = dynamic(
   { ssr: true }
 );
 
+/* ── Framer Motion: async feature bundle ──────────────────────
+   The animation runtime is fetched on demand instead of shipping in
+   the initial bundle — hydration stays lean, animations queue until
+   the small features chunk lands (imperceptible on real networks). */
+const loadFramerFeatures = () =>
+  import("./framer-features").then((m) => m.default);
+
 function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
   const [view, setView] = useState<View>({ name: "landing" });
   const [authOpen, setAuthOpen] = useState(false);
@@ -109,17 +117,16 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
   }, []);
 
   /* ── Performance: resume purely-decorative CSS loops only once the
-        page is fully interactive (keeps the load window paint-quiet) ── */
+        page is fully interactive (keeps the load window paint-quiet) ──
+        The idle warmup fetches only the two dialogs a visitor can reach
+        with one click (sign-in / send-proposal). Heavy views (profile,
+        edit, chat) are fetched on navigation — the star loader already
+        covers that path for the other code-split views.              */
   useEffect(() => {
     const id = window.setTimeout(() => {
       document.documentElement.classList.add("perf-ready");
-      /* Warm the chunks for the most likely next views (login → My Profile,
-         chat, auth + proposal dialogs) — fetched on idle, never blocks load */
-      import("./profile/profile-detail-view").catch(() => {});
-      import("./profile/edit-profile-view").catch(() => {});
-      import("./profile/send-interest-dialog").catch(() => {});
       import("./auth-dialog").catch(() => {});
-      import("./chat/chat-view").catch(() => {});
+      import("./profile/send-interest-dialog").catch(() => {});
     }, 1500);
     return () => window.clearTimeout(id);
   }, []);
@@ -144,7 +151,7 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
     });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
     queryClient.invalidateQueries({ queryKey: ["interests"] });
-  });
+  }, !!user);
 
   useSocketEvent("chat:new", (...args: unknown[]) => {
     const payload = args[0] as { message?: { fromId?: string; body?: string } } | undefined;
@@ -157,7 +164,7 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
       description: m.body?.slice(0, 90),
     });
     queryClient.invalidateQueries({ queryKey: ["threads"] });
-  });
+  }, !!user);
 
   /* ── Proposals tracking ───────────────────────────────────── */
   const { data: interestsData } = useQuery({
@@ -416,7 +423,13 @@ export function QabiltooApp({ initial }: { initial?: QabiltooInitialData } = {})
 
   return (
     <QueryClientProvider client={queryClient}>
-      <QabiltooShell initial={initial} />
+      {/* LazyMotion + m components ship only the animation features the
+          landing actually uses — and load them asynchronously so the
+          framer runtime never competes with hydration. Every `m.*`
+          usage in the tree resolves against this single feature set. */}
+      <LazyMotion features={loadFramerFeatures}>
+        <QabiltooShell initial={initial} />
+      </LazyMotion>
     </QueryClientProvider>
   );
 }

@@ -34,20 +34,39 @@ export function LandingView({
     <main>
       <Hero navigate={navigate} initialHero={initialHero} />
       <StatsStrip />
-      <MemberSpotlight />
-      <FeaturedProfiles
-        navigate={navigate}
-        onViewProfile={onViewProfile}
-        onSendInterest={onSendInterest}
-        interestedIds={interestedIds}
-        initialFeatured={initialFeatured}
-      />
-      <VerseBanner />
-      <SuccessStories navigate={navigate} />
-      <TrustBadges />
-      <ApproachPreview navigate={navigate} />
-      <Faq navigate={navigate} />
-      <CtaSection navigate={navigate} />
+      {/* ── Below the fold: each section gets its own .cv-auto boundary so
+         the browser skips layout/style/paint work during load until that
+         section approaches the viewport. No visual or behavioral change. ── */}
+      <div className="cv-auto">
+        <MemberSpotlight />
+      </div>
+      <div className="cv-auto">
+        <FeaturedProfiles
+          navigate={navigate}
+          onViewProfile={onViewProfile}
+          onSendInterest={onSendInterest}
+          interestedIds={interestedIds}
+          initialFeatured={initialFeatured}
+        />
+      </div>
+      <div className="cv-auto">
+        <VerseBanner />
+      </div>
+      <div className="cv-auto">
+        <SuccessStories navigate={navigate} />
+      </div>
+      <div className="cv-auto">
+        <TrustBadges />
+      </div>
+      <div className="cv-auto">
+        <ApproachPreview navigate={navigate} />
+      </div>
+      <div className="cv-auto">
+        <Faq navigate={navigate} />
+      </div>
+      <div className="cv-auto">
+        <CtaSection navigate={navigate} />
+      </div>
     </main>
   );
 }

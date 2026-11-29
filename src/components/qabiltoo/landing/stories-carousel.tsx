@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarHeart, ChevronLeft, ChevronRight, MapPin, Quote } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ export function StoriesCarousel() {
     >
       <div className="perspective-1200 mx-auto max-w-4xl">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.article
+          <m.article
             key={story.id}
             initial={flip.initial}
             animate={flip.animate}
@@ -133,7 +133,7 @@ export function StoriesCarousel() {
                 </div>
               </div>
             </div>
-          </motion.article>
+          </m.article>
         </AnimatePresence>
       </div>
 

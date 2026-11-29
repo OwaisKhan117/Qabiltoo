@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Heart, MailOpen, Sparkles, UserPlus, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ActivityItem } from "@/lib/qabiltoo/types";
 import { useSocketEvent } from "@/lib/qabiltoo/socket";
+import { useAuthStore } from "@/lib/qabiltoo/store";
 
 interface TickerItem extends ActivityItem {
   sample?: boolean;
@@ -39,6 +40,10 @@ export function ActivityTicker() {
   const [liveItems, setLiveItems] = useState<TickerItem[]>([]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  /* Realtime push is a members feature — anonymous visitors stay on the
+     REST polling channel below, so no socket is opened for them (keeps
+     the landing load free of realtime handshake work). */
+  const user = useAuthStore((s) => s.user);
 
   /* Seed + refresh from the REST API */
   const { data } = useQuery({
@@ -48,13 +53,13 @@ export function ActivityTicker() {
     staleTime: REFETCH_MS,
   });
 
-  /* Realtime prepend from the socket service */
+  /* Realtime prepend from the socket service (signed-in members) */
   useSocketEvent("ticker", (...args: unknown[]) => {
     const payload = args[0] as { item?: TickerItem } | undefined;
     const item = payload?.item;
     if (!item?.id || !item.text) return;
     setLiveItems((prev) => [item, ...prev.filter((p) => p.id !== item.id)].slice(0, CAP));
-  });
+  }, !!user);
 
   /* Derive the merged feed: realtime first, then API items — capped, deduped */
   const items: TickerItem[] = [];
@@ -96,7 +101,7 @@ export function ActivityTicker() {
 
         {visible ? (
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div
+            <m.div
               key={`${visible.id}-${index}`}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -119,7 +124,7 @@ export function ActivityTicker() {
                   sample
                 </span>
               )}
-            </motion.div>
+            </m.div>
           </AnimatePresence>
         ) : (
           <p className="flex-1 truncate text-[13px] text-muted-foreground">

@@ -179,6 +179,15 @@
     font-family: var(--font-amiri), "Traditional Arabic", serif;
   }
 
+  /* ── Performance: skip layout/style/paint work for far-below-fold
+     sections until they approach the viewport (web.dev best practice).
+     contain-intrinsic-size keeps the scrollbar honest while skipped;
+     `auto` lets the browser remember the true height after first render. */
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 700px;
+  }
+
   /* Gold gradient text with slow shimmer sweep.
      The sweep is paused until the page is interactive (html.perf-ready,
      set shortly after hydration) so the load window stays paint-quiet. */

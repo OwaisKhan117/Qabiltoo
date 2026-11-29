@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ export function Reveal({
   once = true,
 }: RevealProps) {
   return (
-    <motion.div
+    <m.div
       className={cn(className)}
       initial={{ opacity: 0, ...variants[direction](distance) }}
       whileInView={{ opacity: 1, y: 0, x: 0, scale: 1 }}
@@ -45,6 +45,6 @@ export function Reveal({
       transition={{ duration, delay, ease: [0.16, 1, 0.3, 1] }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }

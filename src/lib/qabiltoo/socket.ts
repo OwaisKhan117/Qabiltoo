@@ -21,7 +21,10 @@ let socketPromise: Promise<Socket> | null = null;
 const SOCKET_URL =
   process.env.NEXT_PUBLIC_SOCKET_URL || "/?XTransformPort=3003";
 
-/** Run cb when the main thread is idle (fallback: short timeout). */
+/** Run cb when the main thread is idle (fallback: short timeout).
+    The fallback delay is generous on purpose: on slow devices the
+    realtime handshake must never compete with page hydration for
+    main-thread time — it lands comfortably after the load window. */
 function whenIdle(cb: () => void): void {
   if (typeof window === "undefined") {
     cb();
@@ -32,8 +35,8 @@ function whenIdle(cb: () => void): void {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     }
   ).requestIdleCallback;
-  if (ric) ric(cb, { timeout: 2000 });
-  else window.setTimeout(cb, 300);
+  if (ric) ric(cb, { timeout: 4500 });
+  else window.setTimeout(cb, 1200);
 }
 
 /**

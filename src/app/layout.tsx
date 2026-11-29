@@ -21,17 +21,23 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+/* Preload off — mono is only used inside code-split views (admin/chat/detail),
+   so it must not compete with the critical landing path. */
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
+/* Preload off — the Arabic script face is only needed for the below-fold
+   verse banner; the browser fetches it the moment that text renders. */
 const amiri = Amiri({
   variable: "--font-amiri",
   subsets: ["arabic"],
   weight: ["400", "700"],
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

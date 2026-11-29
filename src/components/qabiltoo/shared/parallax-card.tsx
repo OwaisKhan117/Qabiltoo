@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import { m, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 interface ParallaxCardProps {
@@ -53,7 +53,7 @@ export function ParallaxCard({ children, className, maxTilt = 8, depth = 14 }: P
 
   return (
     <div className="perspective-1200" style={{ width: "100%" }}>
-      <motion.div
+      <m.div
         ref={ref}
         onMouseMove={handleMove}
         onMouseLeave={handleLeave}
@@ -62,12 +62,12 @@ export function ParallaxCard({ children, className, maxTilt = 8, depth = 14 }: P
       >
         {children}
         {/* subtle floating shadow layer */}
-        <motion.div
+        <m.div
           aria-hidden
           style={{ x: translateX, y: translateY }}
           className="pointer-events-none absolute inset-0 -z-10"
         />
-      </motion.div>
+      </m.div>
     </div>
   );
 }
