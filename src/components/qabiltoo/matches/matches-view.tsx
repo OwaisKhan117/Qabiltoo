@@ -1,13 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
-  BookmarkX,
   Eye,
-  Gem,
   HeartHandshake,
   Inbox,
   Lock,
@@ -102,8 +100,6 @@ export function MatchesView({
 }) {
   const mounted = useMounted();
   const user = useAuthStore((s) => s.user);
-  const savedIdsRaw = useAuthStore((s) => s.savedIds);
-  const toggleSaved = useAuthStore((s) => s.toggleSaved);
   const queryClient = useQueryClient();
   const [revealPair, setRevealPair] = useState<Profile | null>(null);
 
@@ -135,32 +131,6 @@ export function MatchesView({
     enabled: authed,
     staleTime: 15_000,
   });
-
-  const savedIds = useMemo(
-    () => (authed ? savedIdsRaw.filter((id) => id !== user?.id) : []),
-    [authed, savedIdsRaw, user?.id]
-  );
-
-  const savedQueries = useQueries({
-    queries: savedIds.map((id) => ({
-      queryKey: ["profile", id],
-      queryFn: async () => {
-        const res = await fetch(`/api/profiles/${id}`);
-        if (!res.ok) return { profile: null };
-        return (await res.json()) as { profile: Profile | null };
-      },
-      staleTime: 60_000,
-      enabled: authed,
-    })),
-  });
-
-  const savedProfiles = useMemo(
-    () =>
-      savedQueries
-        .map((q) => q.data?.profile ?? null)
-        .filter((p): p is Profile => !!p),
-    [savedQueries]
-  );
 
   /* ── Mutual matches (sent accepted ∩ received accepted) ── */
   const mutualIds = useMemo(() => {
@@ -350,13 +320,6 @@ export function MatchesView({
             Who Viewed Me
             {(viewsData?.total ?? 0) > 0 && (
               <span className="text-xs text-muted-foreground">{viewsData?.total}</span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="saved" className="gap-1.5 rounded-xl px-3 py-2 text-sm">
-            <Gem className="h-4 w-4" aria-hidden />
-            Saved
-            {savedIds.length > 0 && (
-              <span className="text-xs text-muted-foreground">{savedIds.length}</span>
             )}
           </TabsTrigger>
         </TabsList>
@@ -623,76 +586,6 @@ export function MatchesView({
           )}
         </TabsContent>
 
-        {/* ═══ SAVED ═══ */}
-        <TabsContent value="saved">
-          {savedIds.length === 0 ? (
-            <EmptyState
-              icon={<Gem className="h-6 w-6" aria-hidden />}
-              title="Nothing saved yet"
-              body="Tap the bookmark on any profile to keep it here for thoughtful review with your family."
-              action={
-                <Button variant="outline" onClick={() => navigate({ name: "browse" })}>
-                  Discover Profiles
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {savedProfiles.map((p) => (
-                <ProposalCardShell key={p.id} className="flex flex-col">
-                  <div className="flex items-start gap-4">
-                    <BlurredPhoto
-                      src={p.image}
-                      alt={p.fullName}
-                      className="h-24 w-20 shrink-0 rounded-t-[3.5rem] rounded-b-2xl ring-1 ring-gold-500/25"
-                      overlayLabel="Photos stay private"
-                      onClick={() => onViewProfile(p.id)}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <button
-                        onClick={() => onViewProfile(p.id)}
-                        className="block max-w-full truncate text-left font-display text-lg font-semibold leading-snug hover:text-gold-700 dark:hover:text-gold-400"
-                      >
-                        {displayName(p.fullName)}
-                      </button>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {p.age} · {p.city}
-                        {p.country !== "India" ? `, ${p.country}` : ""}
-                      </p>
-                      <p className="truncate text-sm text-muted-foreground">{p.profession}</p>
-                      <div className="mt-1.5">
-                        <VerificationBadge tier={p.verificationTier} />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onViewProfile(p.id)}
-                      className="gap-1.5"
-                    >
-                      View Profile
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        toggleSaved(p.id);
-                        toast({ title: "Removed from saved", description: `${displayName(p.fullName)} is no longer in your saved list.` });
-                      }}
-                      className="gap-1.5 text-muted-foreground hover:text-rose-700 dark:hover:text-rose-400"
-                      aria-label={`Remove ${displayName(p.fullName)} from saved`}
-                    >
-                      <BookmarkX className="h-4 w-4" aria-hidden />
-                      Unsave
-                    </Button>
-                  </div>
-                </ProposalCardShell>
-              ))}
-            </div>
-          )}
-        </TabsContent>
       </Tabs>
 
       {/* ── Mutual match reveal ── */}

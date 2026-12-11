@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  MoonStar,
   Phone,
   Save,
   ShieldCheck,
@@ -38,6 +39,9 @@ import { useAuthStore } from "@/lib/qabiltoo/store";
 import {
   CONTACT_VISIBILITY_OPTIONS,
   MARITAL_STATUSES,
+  MASLAK_OPTIONS,
+  RELIGIOUS_LEVELS,
+  SECTS,
   EDUCATION_LEVELS,
   INCOME_BRACKETS,
   contactVisibilityOf,
@@ -75,12 +79,15 @@ interface EditFormState {
   maritalStatus: string;
   state: string;
   city: string;
+  sect: string;
+  religiousLevel: string;
+  maslak: string;
+  maslakOther: string;
   education: string;
   profession: string;
   income: string;
   about: string;
   familyInfo: string;
-  partnerPreference: string;
   phone: string;
   email: string;
   contactVisibility: ContactVisibility;
@@ -100,12 +107,15 @@ const EMPTY_FORM: EditFormState = {
   maritalStatus: "Never Married",
   state: "",
   city: "",
+  sect: "",
+  religiousLevel: "",
+  maslak: "",
+  maslakOther: "",
   education: "",
   profession: "",
   income: "",
   about: "",
   familyInfo: "",
-  partnerPreference: "",
   phone: "",
   email: "",
   contactVisibility: "after_accept",
@@ -236,12 +246,15 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
       maritalStatus: profile.maritalStatus || "Never Married",
       state: profile.state ?? "",
       city: profile.city ?? "",
+      sect: profile.sect ?? "",
+      religiousLevel: profile.religiousLevel ?? "",
+      maslak: profile.maslak ?? "",
+      maslakOther: profile.maslakOther ?? "",
       education: profile.education ?? "",
       profession: profile.profession ?? "",
       income: profile.income ?? "",
       about: profile.about ?? "",
       familyInfo: profile.familyInfo ?? "",
-      partnerPreference: profile.partnerPreference ?? "",
       phone: profile.phone ?? "",
       email: profile.email ?? "",
       contactVisibility: contactVisibilityOf(profile.contactVisibility),
@@ -273,6 +286,18 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
   const incomeOptions = useMemo(
     () => withCurrent([...INCOME_BRACKETS], form.income),
     [form.income]
+  );
+  const sectOptions = useMemo(
+    () => withCurrent([...SECTS], form.sect),
+    [form.sect]
+  );
+  const religiousLevelOptions = useMemo(
+    () => withCurrent([...RELIGIOUS_LEVELS], form.religiousLevel),
+    [form.religiousLevel]
+  );
+  const maslakOptions = useMemo(
+    () => withCurrent([...MASLAK_OPTIONS], form.maslak),
+    [form.maslak]
   );
 
   function handleStateChange(nextState: string) {
@@ -332,6 +357,9 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       e.email = "Please enter a valid email address.";
     }
+    if (form.maslak === "Other" && !form.maslakOther.trim()) {
+      e.maslakOther = "Please type your maslak, or choose a listed option.";
+    }
     if (!email && !form.phone.trim()) {
       e.contact = "Please provide at least one contact detail — a phone number or an email.";
     }
@@ -386,7 +414,10 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
           income: form.income || null,
           about: form.about.trim(),
           familyInfo: form.familyInfo.trim() || null,
-          partnerPreference: form.partnerPreference.trim() || null,
+          sect: form.sect.trim() || null,
+          religiousLevel: form.religiousLevel.trim() || null,
+          maslak: form.maslak.trim() || null,
+          maslakOther: form.maslak === "Other" ? form.maslakOther.trim() || null : null,
           phone: form.phone.trim() || null,
           email: form.email.trim() || null,
           contactVisibility: form.contactVisibility,
@@ -683,6 +714,80 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
           </div>
         </SectionCard>
 
+        {/* ── Faith & practice ───────────────────────────────────────── */}
+        <SectionCard
+          title="Faith & practice"
+          icon={<MoonStar className="h-5 w-5 text-emerald-700 dark:text-emerald-400" aria-hidden />}
+          description="Sect, religious level and maslak — shared so families can find a compatible match."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Sect">
+              <Select value={form.sect || ""} onValueChange={(v) => update({ sect: v })}>
+                <SelectTrigger aria-label="Select sect">
+                  <SelectValue placeholder="Select sect" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sectOptions.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Religious level">
+              <Select
+                value={form.religiousLevel || ""}
+                onValueChange={(v) => update({ religiousLevel: v })}
+              >
+                <SelectTrigger aria-label="Select religious level">
+                  <SelectValue placeholder="Select level" />
+                </SelectTrigger>
+                <SelectContent>
+                  {religiousLevelOptions.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Maslak">
+              <Select
+                value={form.maslak || ""}
+                onValueChange={(v) => update({ maslak: v, ...(v !== "Other" ? { maslakOther: "" } : {}) })}
+              >
+                <SelectTrigger aria-label="Select maslak">
+                  <SelectValue placeholder="Select maslak" />
+                </SelectTrigger>
+                <SelectContent>
+                  {maslakOptions.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            {form.maslak === "Other" && (
+              <Field
+                label="Your maslak"
+                htmlFor="ep-maslak-other"
+                error={errors.maslakOther}
+              >
+                <Input
+                  id="ep-maslak-other"
+                  type="text"
+                  maxLength={40}
+                  value={form.maslakOther}
+                  onChange={(e) => update({ maslakOther: e.target.value.slice(0, 40) })}
+                  placeholder="Type your maslak"
+                />
+              </Field>
+            )}
+          </div>
+        </SectionCard>
+
         {/* ── Education & career ─────────────────────────────────────── */}
         <SectionCard
           title="Education & career"
@@ -765,18 +870,6 @@ export function EditProfileView({ id, navigate }: EditProfileViewProps) {
                 rows={3}
                 value={form.familyInfo}
                 onChange={(e) => update({ familyInfo: e.target.value.slice(0, 2000) })}
-              />
-            </Field>
-            <Field
-              label="What you seek in a spouse"
-              htmlFor="ep-partner"
-              hint="Optional, but families often read this first."
-            >
-              <Textarea
-                id="ep-partner"
-                rows={3}
-                value={form.partnerPreference}
-                onChange={(e) => update({ partnerPreference: e.target.value.slice(0, 2000) })}
               />
             </Field>
           </div>

@@ -8,7 +8,8 @@ import { clientIp, limitFromEnv, rateLimit, windowFromEnv } from "@/lib/rate-lim
 export const dynamic = "force-dynamic";
 
 const loginSchema = z.object({
-  email: z.string().min(1, "Please enter your email").max(120),
+  // Username: the member's email OR their mobile number
+  email: z.string().min(1, "Please enter your email or mobile number").max(120),
   password: z.string().max(128).optional(),
 });
 
@@ -82,6 +83,22 @@ export async function POST(req: NextRequest) {
 
     // 1) Exact email match (registered users)
     let profile = await db.profile.findUnique({ where: { email } });
+
+    // 1b) Username may be the member's mobile number — try common formats.
+    if (!profile && !email.includes("@")) {
+      const digits = email.replace(/\D/g, "");
+      const candidates = new Set<string>();
+      if (digits.length >= 8) {
+        candidates.add(digits);
+        candidates.add(`+${digits}`);
+        if (digits.length === 10) candidates.add(`+91${digits}`);
+        if (digits.length === 12 && digits.startsWith("91")) candidates.add(`+${digits}`);
+      }
+      for (const phone of candidates) {
+        profile = await db.profile.findUnique({ where: { phone } });
+        if (profile) break;
+      }
+    }
 
     // 2) Friendly demo handles → demo / admin account
     if (!profile) {
@@ -181,7 +198,13 @@ export async function POST(req: NextRequest) {
         .catch(() => undefined);
     }
 
-    return NextResponse.json({ profile: serializeProfile(profile) });
+    // mustChangePassword → the client forces a password change before use.
+    // sessionEpoch lets other sessions detect that they were logged out.
+    return NextResponse.json({
+      profile: serializeProfile(profile),
+      mustChangePassword: account?.mustChangePassword ?? false,
+      sessionEpoch: account?.sessionEpoch ?? 0,
+    });
   } catch (error) {
     console.error("POST /api/auth/login error:", error);
     return NextResponse.json({ error: "Login failed" }, { status: 500 });

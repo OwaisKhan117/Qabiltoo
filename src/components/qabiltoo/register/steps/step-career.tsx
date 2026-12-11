@@ -113,21 +113,6 @@ export function StepCareer({ data, update, errors, onNext, onBack }: StepProps) 
             onChange={(e) => update({ about: e.target.value.slice(0, 2000) })}
           />
         </Field>
-
-        <Field
-          label="What you seek in a spouse"
-          htmlFor="ob-partner"
-          className="sm:col-span-2"
-          hint="Optional, but families often read this first."
-        >
-          <Textarea
-            id="ob-partner"
-            rows={3}
-            placeholder="What matters most to you — deen, character, ambitions, family closeness? Describe the qualities you hope for in a spouse."
-            value={data.partnerPreference}
-            onChange={(e) => update({ partnerPreference: e.target.value.slice(0, 2000) })}
-          />
-        </Field>
       </div>
 
       <div className="mt-4 flex items-center gap-2 rounded-2xl border border-gold-500/20 bg-gold-500/5 px-4 py-3 text-xs text-muted-foreground">

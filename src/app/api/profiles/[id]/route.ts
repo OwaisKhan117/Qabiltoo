@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { serializeProfile } from "@/lib/qabiltoo/serialize";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { MASLAK_OPTIONS } from "@/lib/qabiltoo/types";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,10 @@ const patchSchema = z.object({
   income: z.string().max(60).nullable().optional(),
   about: z.string().min(10, "Please tell us a little about yourself").max(2000).optional(),
   familyInfo: z.string().max(2000).nullable().optional(),
-  partnerPreference: z.string().max(2000).nullable().optional(),
+  sect: z.string().max(40).nullable().optional(),
+  religiousLevel: z.string().max(40).nullable().optional(),
+  maslak: z.string().max(40).nullable().optional(),
+  maslakOther: z.string().max(40).nullable().optional(),
   image: z.string().max(600_000).optional(),
   photos: z.array(z.string().max(600_000)).max(6).optional(),
   email: z
@@ -158,6 +162,23 @@ export async function PATCH(
       );
     }
 
+    /* ── Maslak: listed option only; "Other" requires the free text ──── */
+    if (fields.maslak !== undefined && fields.maslak !== null) {
+      if (!(MASLAK_OPTIONS as readonly string[]).includes(fields.maslak)) {
+        return NextResponse.json(
+          { error: "Please choose a maslak from the list." },
+          { status: 400 }
+        );
+      }
+      const other = fields.maslakOther?.trim() ?? "";
+      if (fields.maslak === "Other" && !other) {
+        return NextResponse.json(
+          { error: "Please type your maslak, or choose a listed option." },
+          { status: 400 }
+        );
+      }
+    }
+
     /* ── Build the update (gender/role/etc. are NOT updatable here) ── */
     const data: Record<string, unknown> = {};
     if (fields.fullName !== undefined) data.fullName = fields.fullName.trim();
@@ -172,8 +193,18 @@ export async function PATCH(
     if (fields.about !== undefined) data.about = fields.about.trim();
     if (fields.familyInfo !== undefined)
       data.familyInfo = fields.familyInfo?.trim() || null;
-    if (fields.partnerPreference !== undefined)
-      data.partnerPreference = fields.partnerPreference?.trim() || null;
+    if (fields.sect !== undefined) data.sect = fields.sect?.trim() || null;
+    if (fields.religiousLevel !== undefined)
+      data.religiousLevel = fields.religiousLevel?.trim() || null;
+    if (fields.maslak !== undefined) data.maslak = fields.maslak?.trim() || null;
+    if (fields.maslakOther !== undefined || fields.maslak !== undefined) {
+      // Free text is kept only alongside maslak === "Other".
+      const other =
+        fields.maslakOther !== undefined
+          ? fields.maslakOther?.trim() || null
+          : (target.maslakOther ?? null);
+      data.maslakOther = (fields.maslak ?? target.maslak) === "Other" ? other : null;
+    }
     if (fields.contactVisibility !== undefined)
       data.contactVisibility = fields.contactVisibility;
     if (fields.email !== undefined)

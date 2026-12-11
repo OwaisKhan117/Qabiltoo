@@ -19,6 +19,8 @@ export interface OnboardingData {
   /* step 4 */
   sect: string;
   religiousLevel: string;
+  maslak: string;
+  maslakOther: string;
   namaz: string;
   quranLevel: string;
   hijabBeard: string;
@@ -28,7 +30,9 @@ export interface OnboardingData {
   income: string;
   familyInfo: string;
   about: string;
-  partnerPreference: string;
+  /* step 2 — login credentials (username = mobile number) */
+  password: string;
+  passwordConfirm: string;
   /* step 6 — uploaded dataURL stays client-side ONLY, never sent to API */
   photoOption: "none" | "upload";
   photoDataUrl: string;
@@ -50,6 +54,8 @@ export const DEFAULT_DATA: OnboardingData = {
   relocate: false,
   sect: "",
   religiousLevel: "",
+  maslak: "",
+  maslakOther: "",
   namaz: "",
   quranLevel: "",
   hijabBeard: "",
@@ -58,7 +64,8 @@ export const DEFAULT_DATA: OnboardingData = {
   income: "",
   familyInfo: "",
   about: "",
-  partnerPreference: "",
+  password: "",
+  passwordConfirm: "",
   photoOption: "none",
   photoDataUrl: "",
   idFileName: "",
@@ -105,6 +112,9 @@ export function validateStep(step: number, d: OnboardingData): Record<string, st
   if (step === 4) {
     if (!d.sect) e.sect = "Please choose one.";
     if (!d.religiousLevel) e.religiousLevel = "Please choose one.";
+    if (d.maslak === "Other" && !d.maslakOther.trim()) {
+      e.maslakOther = "Please type your maslak, or choose a listed option.";
+    }
     if (!d.namaz) e.namaz = "Please choose one.";
     if (!d.quranLevel) e.quranLevel = "Please choose one.";
     // Hijab is asked of brides; the beard field has been removed from Qabiltoo.
@@ -139,15 +149,19 @@ export function buildPayload(d: OnboardingData) {
     maritalStatus: d.maritalStatus,
     sect: d.sect || null,
     religiousLevel: d.religiousLevel || null,
+    maslak: d.maslak || null,
+    maslakOther: d.maslak === "Other" ? d.maslakOther.trim() || null : null,
     namaz: d.namaz || null,
     quranLevel: d.quranLevel || null,
     hijabBeard: d.gender === "female" ? d.hijabBeard || null : null,
     about: d.about.trim(),
-    partnerPreference: d.partnerPreference.trim() || null,
     familyInfo: d.familyInfo.trim() || null,
     image,
     photos: [image],
     phone: d.phone,
+    // Login credentials — username is the mobile number; the password is
+    // hashed server-side (bcrypt) and never stored in plain text.
+    password: d.password || undefined,
     onBehalfOf: d.onBehalfOf as OnBehalfOf,
     relocate: d.relocate,
   };

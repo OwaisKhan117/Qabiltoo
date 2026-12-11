@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -11,6 +12,7 @@ import { Field, StepNav } from "../kit";
 import type { StepProps } from "../onboarding";
 import {
   HIJAB_BEARD_OPTIONS,
+  MASLAK_OPTIONS,
   NAMAZ_OPTIONS,
   QURAN_LEVELS,
   RELIGIOUS_LEVELS,
@@ -64,6 +66,34 @@ export function StepFaith({ data, update, errors, onNext, onBack }: StepProps) {
             </SelectContent>
           </Select>
         </Field>
+
+        <Field label="Maslak" error={errors.maslak} hint="Your school of thought or orientation.">
+          <Select value={data.maslak || ""} onValueChange={(v) => update({ maslak: v })}>
+            <SelectTrigger aria-label="Select maslak">
+              <SelectValue placeholder="Select maslak" />
+            </SelectTrigger>
+            <SelectContent>
+              {MASLAK_OPTIONS.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        {data.maslak === "Other" && (
+          <Field label="Your maslak" error={errors.maslakOther} htmlFor="ob-maslak-other">
+            <Input
+              id="ob-maslak-other"
+              type="text"
+              maxLength={40}
+              value={data.maslakOther}
+              onChange={(e) => update({ maslakOther: e.target.value.slice(0, 40) })}
+              placeholder="Type your maslak"
+            />
+          </Field>
+        )}
 
         <Field label="Namaz" error={errors.namaz}>
           <Select value={data.namaz || ""} onValueChange={(v) => update({ namaz: v })}>

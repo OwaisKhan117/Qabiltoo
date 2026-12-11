@@ -21,7 +21,9 @@ model Profile {
   income             String?
   maritalStatus      String // "Never Married" | "Divorced" | "Widowed"
   sect               String? // "Sunni" | "Shia" | "Just Muslim"
-  religiousLevel     String? // "Very Practicing" | "Moderate" | "Exploring"
+  religiousLevel     String? // "Normal" | "Moderate" | "Practicing" (legacy rows may hold older values)
+  maslak             String? // "Deobandi" | "Barelvi" | "Ahle Hadees" | … | "Other" | "Prefer not to say"
+  maslakOther        String? // free-text maslak, set when maslak === "Other"
   namaz              String? // "5 times daily" | "Regularly" | "Sometimes"
   quranLevel         String? // "Hafiz" | "Reads with Tajweed" | "Reads regularly" | "Learning"
   hijabBeard         String?
@@ -80,6 +82,12 @@ model User {
   email        String?   @unique
   phone        String?   @unique
   passwordHash String? // bcrypt hash ($2b$…) — set for password accounts, null for OTP-only accounts
+  // True when credentials were set by the admin / auto-generated — the member
+  // must change the password at first login before using the account.
+  mustChangePassword Boolean @default(false)
+  // Bumped on every password change. Other sessions holding an older epoch
+  // are treated as signed out (the client compares the epoch it logged in with).
+  sessionEpoch Int     @default(0)
   role         String    @default("user") // "user" | "admin" — enforced on the backend
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
@@ -90,23 +98,32 @@ model User {
   @@index([role])
 }
 
-/// Indian states for the cascading location dropdowns.
+/// Indian states for the cascading location dropdowns and the
+/// /api/locations/* endpoints. `code` is the ISO 3166-2 code without the
+/// "IN-" prefix (e.g. "MH") — set by the full-dataset import; the curated
+/// seed leaves it null until scripts/seed-cities.ts runs.
 model State {
   id     Int    @id @default(autoincrement())
   name   String @unique
+  code   String? @unique
   cities City[]
 }
 
-/// Indian cities, scoped to a state.
+/// Indian cities, scoped to a state. Holds the complete imported dataset
+/// (scripts/seed-cities.ts); `popular` marks the curated major hubs that the
+/// existing State dropdown shows (GET /api/locations filters on it), so the
+/// dropdown payload stays stable while the table also carries every town.
 model City {
-  id      Int   @id @default(autoincrement())
+  id      Int     @id @default(autoincrement())
   name    String
   stateId Int
-  state   State @relation(fields: [stateId], references: [id])
+  popular Boolean @default(false)
+  state   State   @relation(fields: [stateId], references: [id])
 
   @@unique([stateId, name])
   @@index([name])
   @@index([stateId])
+  @@index([stateId, popular, name])
 }
 
 /// Membership plans (Silver/Gold/Assisted × 3/6 months + Unlimited).
@@ -133,6 +150,10 @@ model Subscription {
   status     String    @default("active") // active | expired | cancelled
   startedAt  DateTime  @default(now())
   expiresAt  DateTime? // null = valid until you find your match
+  // Contact-unlock budget frozen at purchase time. Existing subscribers keep
+  // the benefits they bought even when the plan catalogue changes; null falls
+  // back to the current plan value. -1 = unlimited (legacy Unlimited rows).
+  contactUnlocksSnapshot Int?
   autoRenew  Boolean   @default(false)
   createdAt  DateTime  @default(now())
   profile    Profile   @relation(fields: [profileId], references: [id])

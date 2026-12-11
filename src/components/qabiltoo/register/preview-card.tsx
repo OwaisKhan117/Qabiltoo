@@ -121,6 +121,13 @@ export function PreviewCard({ data, className }: { data: OnboardingData; classNa
               {data.religiousLevel}
             </span>
           )}
+          {data.maslak && (
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+              {data.maslak === "Other" && data.maslakOther
+                ? `Other · ${data.maslakOther}`
+                : data.maslak}
+            </span>
+          )}
         </div>
 
         <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">

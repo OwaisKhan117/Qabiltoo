@@ -21,6 +21,9 @@ export interface Profile {
   maritalStatus: string;
   sect: string | null;
   religiousLevel: string | null;
+  maslak: string | null;
+  /** Free-text maslak, set when maslak === "Other". */
+  maslakOther: string | null;
   namaz: string | null;
   quranLevel: string | null;
   hijabBeard: string | null;
@@ -65,6 +68,7 @@ export interface ProfileFilters {
   country?: string;
   maritalStatus?: string;
   sect?: string;
+  maslak?: string;
   education?: string;
   profession?: string;
   income?: string;
@@ -238,11 +242,51 @@ export type View =
   | { name: "info"; page: "faq" | "about" | "contact" }
   | { name: "admin" };
 
+/* ── Plan display names ────────────────────────────────────── */
+/* The database / API tier values ("Silver", "Gold", …) are stable identifiers
+   and never change — only the member-facing labels are mapped here. */
+
+export const TIER_DISPLAY_NAMES: Record<Exclude<SubscriptionTier, "Free">, string> = {
+  Silver: "Platinum",
+  Gold: "Diamond",
+  Assisted: "Assisted",
+  Unlimited: "Premium",
+};
+
+export function tierDisplayName(tier: string): string {
+  return (TIER_DISPLAY_NAMES as Record<string, string>)[tier] ?? tier;
+}
+
+/* ── Password policy (shared by registration, change & reset) ── */
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+/** Returns the strength issue message, or null when the password is valid. */
+export function passwordIssue(pw: string): string | null {
+  if (pw.length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (!/[A-Za-z]/.test(pw)) return "Password must include at least one letter.";
+  if (!/[0-9]/.test(pw)) return "Password must include at least one number.";
+  return null;
+}
+
 /* ── Constants ─────────────────────────────────────────────── */
 
 export const MARITAL_STATUSES = ["Never Married", "Divorced", "Widowed"] as const;
 export const SECTS = ["Sunni", "Shia", "Just Muslim"] as const;
-export const RELIGIOUS_LEVELS = ["Very Practicing", "Moderate", "Exploring"] as const;
+export const RELIGIOUS_LEVELS = ["Normal", "Moderate", "Practicing"] as const;
+export const MASLAK_OPTIONS = [
+  "Deobandi",
+  "Barelvi",
+  "Ahle Hadees",
+  "Ahle Tashayyu (Shia)",
+  "Jamaat-e-Islami",
+  "Tablighi Jamaat",
+  "Salafi",
+  "Sufi",
+  "Other",
+  "Prefer not to say",
+] as const;
+export type Maslak = (typeof MASLAK_OPTIONS)[number];
 export const NAMAZ_OPTIONS = ["5 times daily", "Regularly", "Sometimes", "Learning"] as const;
 export const QURAN_LEVELS = ["Hafiz", "Reads with Tajweed", "Reads regularly", "Learning"] as const;
 export const HIJAB_BEARD_OPTIONS = ["Yes, always", "Yes, mostly", "Sometimes", "Prefer not to say"] as const;

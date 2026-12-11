@@ -1,9 +1,14 @@
 import type { SubscriptionTier } from "@/lib/qabiltoo/types";
 
 /* ── Plans ─────────────────────────────────────────────────────────────────
-   Membership model: pick a duration — 3 Months, 6 Months, or Unlimited
-   (valid until you find your match). Each duration offers Silver, Gold and
-   Assisted tiers; the Unlimited duration is a single all-inclusive plan.   */
+   Membership model: pick a duration — 3 Months, 6 Months, or Premium
+   (valid until you find your match). Each duration offers Platinum, Diamond
+   and Assisted tiers; the Premium duration is a single all-inclusive plan.
+
+   Member-facing display names: Silver → Platinum, Gold → Diamond, the top
+   plan is "Premium" (200 contact unlocks — no longer labelled "Unlimited").
+   The stable ids and tier values ("silver-3m", tier "Silver", …) are NEVER
+   changed — checkout, subscriptions and invoices key on them.             */
 
 export type PaidTier = Exclude<SubscriptionTier, "Free">;
 export type PlanTheme = "silver" | "gold" | "assisted" | "unlimited";
@@ -18,6 +23,8 @@ export interface Plan {
   /** null = unlimited (no expiry) */
   durationMonths: number | null;
   price: number;
+  /** Contact-details unlocks included in the plan (-1 = unlimited, none today) */
+  contactUnlocks: number;
   tagline: string;
   features: string[];
   popular?: boolean;
@@ -65,7 +72,7 @@ const ASSISTED_FEATURES = (contacts: number): string[] => [
 
 const UNLIMITED_FEATURES: string[] = [
   "Chat with Unlimited Members",
-  "Unlimited Contact Unlocks",
+  "Unlock 200 Contact Details",
   "Hide Unwanted Profiles",
   "All Advanced Search Filters",
   "See Who Viewed Your Profile",
@@ -85,25 +92,27 @@ export const PLAN_SECTIONS: PlanSection[] = [
       {
         id: "silver-3m",
         tier: "Silver",
-        name: "Silver Plan (3 Months)",
-        shortName: "Silver",
+        name: "Platinum Plan (3 Months)",
+        shortName: "Platinum",
         duration: "3 Months",
         durationMonths: 3,
         price: 1299,
+        contactUnlocks: 30,
         tagline: "The essentials for a sincere, modest search.",
-        features: SILVER_FEATURES(15),
+        features: SILVER_FEATURES(30),
         theme: "silver",
       },
       {
         id: "gold-3m",
         tier: "Gold",
-        name: "Gold Plan (3 Months)",
-        shortName: "Gold",
+        name: "Diamond Plan (3 Months)",
+        shortName: "Diamond",
         duration: "3 Months",
         durationMonths: 3,
         price: 2499,
+        contactUnlocks: 50,
         tagline: "Our most-loved path — full filters and full visibility.",
-        features: GOLD_FEATURES(40),
+        features: GOLD_FEATURES(50),
         popular: true,
         theme: "gold",
       },
@@ -114,9 +123,10 @@ export const PLAN_SECTIONS: PlanSection[] = [
         shortName: "Assisted",
         duration: "3 Months",
         durationMonths: 3,
-        price: 3999,
+        price: 6999,
+        contactUnlocks: 100,
         tagline: "A dedicated relationship manager walks with your family.",
-        features: ASSISTED_FEATURES(60),
+        features: ASSISTED_FEATURES(100),
         theme: "assisted",
       },
     ],
@@ -129,25 +139,27 @@ export const PLAN_SECTIONS: PlanSection[] = [
       {
         id: "silver-6m",
         tier: "Silver",
-        name: "Silver Plan (6 Months)",
-        shortName: "Silver",
+        name: "Platinum Plan (6 Months)",
+        shortName: "Platinum",
         duration: "6 Months",
         durationMonths: 6,
         price: 1999,
+        contactUnlocks: 60,
         tagline: "Six months of essentials at a gentler price.",
-        features: SILVER_FEATURES(30),
+        features: SILVER_FEATURES(60),
         theme: "silver",
       },
       {
         id: "gold-6m",
         tier: "Gold",
-        name: "Gold Plan (6 Months)",
-        shortName: "Gold",
+        name: "Diamond Plan (6 Months)",
+        shortName: "Diamond",
         duration: "6 Months",
         durationMonths: 6,
         price: 3799,
+        contactUnlocks: 120,
         tagline: "Half a year with every premium advantage.",
-        features: GOLD_FEATURES(80),
+        features: GOLD_FEATURES(120),
         popular: true,
         theme: "gold",
       },
@@ -158,26 +170,28 @@ export const PLAN_SECTIONS: PlanSection[] = [
         shortName: "Assisted",
         duration: "6 Months",
         durationMonths: 6,
-        price: 5999,
+        price: 11999,
+        contactUnlocks: 180,
         tagline: "Six months of guided, family-coordinated matchmaking.",
-        features: ASSISTED_FEATURES(120),
+        features: ASSISTED_FEATURES(180),
         theme: "assisted",
       },
     ],
   },
   {
     id: "unlimited",
-    title: "Unlimited",
+    title: "Premium",
     caption: "One payment — valid until you find your match, insha'Allah.",
     plans: [
       {
         id: "unlimited",
         tier: "Unlimited",
-        name: "Unlimited Plan",
-        shortName: "Unlimited",
+        name: "Premium Plan",
+        shortName: "Premium",
         duration: "Valid Until You Find Your Match",
         durationMonths: null,
-        price: 6999,
+        price: 9999,
+        contactUnlocks: 200,
         tagline: "No expiry, no renewals — every premium feature, plus 3 months of Assisted service free.",
         features: UNLIMITED_FEATURES,
         theme: "unlimited",
@@ -216,18 +230,18 @@ export const BILLING_FAQ = [
   },
   {
     q: "What does 'Unlock Contact Details' mean?",
-    a: "Contact details (phone and family contact) stay private by default. Each unlock lets you reveal the contact details of one member you are genuinely interested in — the count depends on your plan (15 on Silver 3 Months, up to Unlimited on the Unlimited Plan). Unlocks are only spent when you choose to reveal, and misuse is covered by our moderation policy.",
+    a: "Contact details (phone and family contact) stay private by default. Each unlock lets you reveal the contact details of one member you are genuinely interested in — the count depends on your plan (30 on Platinum 3 Months, up to 200 on the Premium Plan). Unlocks are only spent when you choose to reveal, and misuse is covered by our moderation policy.",
   },
   {
     q: "Which plan should I choose?",
-    a: "Silver covers the essentials — chat, contact unlocks and standard filters. Gold is our most popular path: advanced filters, viewer visibility and a highlighted profile with priority placement. Assisted adds a dedicated relationship manager with weekly hand-picked matches and family coordination calls. And if you prefer to pay once and search without a deadline, the Unlimited plan is valid until you find your match, insha'Allah.",
+    a: "Platinum covers the essentials — chat, contact unlocks and standard filters. Diamond is our most popular path: advanced filters, viewer visibility and a highlighted profile with priority placement. Assisted adds a dedicated relationship manager with weekly hand-picked matches and family coordination calls. And if you prefer to pay once and search without a deadline, the Premium plan is valid until you find your match, insha'Allah.",
   },
   {
     q: "How is my family involved on paid plans?",
-    a: "Families are at the heart of Qabiltoo on every plan — proposals open respectful family-to-family conversations and guardian (wali) details are part of each profile. On the Assisted plans (and the 3 free Assisted months included with Unlimited), a dedicated relationship manager coordinates directly with your family through weekly calls.",
+    a: "Families are at the heart of Qabiltoo on every plan — proposals open respectful family-to-family conversations and guardian (wali) details are part of each profile. On the Assisted plans (and the 3 free Assisted months included with Premium), a dedicated relationship manager coordinates directly with your family through weekly calls.",
   },
   {
-    q: "Is the Unlimited plan really unlimited?",
-    a: "Yes. One payment of ₹6,999 and your membership stays active until you find your match — there is no expiry date and no renewal. It also includes 3 months of our Assisted service (relationship manager, weekly matches, family coordination) at no extra cost.",
+    q: "Does the Premium plan have an expiry?",
+    a: "No. One payment of ₹9,999 and your membership stays active until you find your match — there is no expiry date and no renewal. It includes 200 contact unlocks plus 3 months of our Assisted service (relationship manager, weekly matches, family coordination) at no extra cost.",
   },
 ];

@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { serializeProfile } from "@/lib/qabiltoo/serialize";
+import { hashPassword } from "@/lib/auth/password";
+import { MASLAK_OPTIONS, passwordIssue } from "@/lib/qabiltoo/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,7 @@ export async function GET(req: NextRequest) {
     const country = sp.get("country")?.trim();
     const maritalStatus = sp.get("maritalStatus") ?? undefined;
     const sect = sp.get("sect") ?? undefined;
+    const maslak = sp.get("maslak")?.trim() ?? undefined;
     const education = sp.get("education")?.trim();
     const profession = sp.get("profession")?.trim();
     const income = sp.get("income") ?? undefined;
@@ -65,6 +68,7 @@ export async function GET(req: NextRequest) {
     }
     if (maritalStatus) where.maritalStatus = maritalStatus;
     if (sect) where.sect = sect;
+    if (maslak) where.maslak = maslak;
     if (city) where.city = { contains: city };
     if (state) where.state = { contains: state };
     if (country) where.country = country;
@@ -144,16 +148,19 @@ const createProfileSchema = z.object({
   maritalStatus: z.string().max(40).optional().nullable(),
   sect: z.string().max(40).optional().nullable(),
   religiousLevel: z.string().max(40).optional().nullable(),
+  maslak: z.string().max(40).optional().nullable(),
+  maslakOther: z.string().max(40).optional().nullable(),
   namaz: z.string().max(40).optional().nullable(),
   quranLevel: z.string().max(40).optional().nullable(),
   hijabBeard: z.string().max(40).optional().nullable(),
   about: z.string().min(10, "Please tell us a little about yourself").max(2000),
-  partnerPreference: z.string().max(2000).optional().nullable(),
   familyInfo: z.string().max(2000).optional().nullable(),
   image: z.string().max(300).optional().nullable(),
   photos: z.array(z.string().max(300)).max(6).optional(),
   email: z.string().email("Please enter a valid email").max(120).optional().nullable(),
   phone: z.string().max(20).optional().nullable(),
+  // Login credentials chosen by the member (username = email or mobile).
+  password: z.string().max(128).optional(),
   onBehalfOf: z.enum(["self", "family"]).optional(),
   waliName: z.string().max(80).optional().nullable(),
   waliPhone: z.string().max(30).optional().nullable(),
@@ -178,6 +185,31 @@ export async function POST(req: NextRequest) {
         { error: "Either an email or phone number is required." },
         { status: 400 }
       );
+    }
+
+    // Maslak: must be a listed option; "Other" requires the free-text value.
+    if (d.maslak) {
+      if (!(MASLAK_OPTIONS as readonly string[]).includes(d.maslak)) {
+        return NextResponse.json(
+          { error: "Please choose a maslak from the list." },
+          { status: 400 }
+        );
+      }
+      if (d.maslak === "Other" && !d.maslakOther?.trim()) {
+        return NextResponse.json(
+          { error: "Please type your maslak, or choose a listed option." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Password chosen at registration (strength policy, never stored plain).
+    const password = d.password ?? "";
+    if (password) {
+      const issue = passwordIssue(password);
+      if (issue) {
+        return NextResponse.json({ error: issue }, { status: 400 });
+      }
     }
 
     // Duplicate checks run in parallel — they are independent lookups
@@ -205,15 +237,21 @@ export async function POST(req: NextRequest) {
       .slice(0, 2)
       .toUpperCase();
 
+    // `password` is not a Profile column — it becomes a bcrypt hash on the
+    // auth users row below (plain text is never persisted).
+    const { password: chosenPassword, ...profileFields } = d;
+
     const profile = await db.profile.create({
       data: {
-        ...d,
+        ...profileFields,
         height: d.height ?? "",
         city: d.city ?? "",
         state: d.state ?? "",
         education: d.education ?? "",
         profession: d.profession ?? "",
         maritalStatus: d.maritalStatus ?? "Never Married",
+        maslak: d.maslak ?? null,
+        maslakOther: d.maslak === "Other" ? d.maslakOther?.trim() || null : null,
         about: d.about,
         image: d.image || `/api/avatar/${initials || "QT"}`,
         photos: JSON.stringify(d.photos?.length ? d.photos : d.image ? [d.image] : []),
@@ -223,6 +261,20 @@ export async function POST(req: NextRequest) {
         verificationTier: "blue",
       },
     });
+
+    // Login credentials: username = email or mobile; password hashed (bcrypt).
+    if (chosenPassword) {
+      const hash = await hashPassword(chosenPassword);
+      await db.user.create({
+        data: {
+          profileId: profile.id,
+          email: profile.email,
+          phone: profile.phone,
+          passwordHash: hash,
+        },
+      });
+    }
+
     return NextResponse.json({ profile: serializeProfile(profile) }, { status: 201 });
   } catch (error) {
     console.error("POST /api/profiles error:", error);

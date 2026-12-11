@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useTheme } from "next-themes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  KeyRound,
   Loader2,
   Moon,
   Sun,
@@ -47,14 +48,14 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Logo, LogoMark } from "./logo";
 import { useAuthStore } from "@/lib/qabiltoo/store";
-import type { NotificationItem, View } from "@/lib/qabiltoo/types";
+import { tierDisplayName, type NotificationItem, type View } from "@/lib/qabiltoo/types";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/qabiltoo/types";
 
 interface NavbarProps {
   view: View;
   navigate: (view: View) => void;
-  onOpenAuth: () => void;
+  onOpenAuth: (mode?: "login" | "change") => void;
 }
 
 export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
@@ -305,7 +306,8 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                       <p className="text-xs font-normal text-muted-foreground">
                         {user.city}
                         {user.city && ", "}
-                        {user.country === "India" ? user.state : user.country} · {user.tier} member
+                        {user.country === "India" ? user.state : user.country} ·{" "}
+                        {tierDisplayName(user.tier)} member
                       </p>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
@@ -330,6 +332,9 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                       </>
                     )}
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => onOpenAuth("change")}>
+                      <KeyRound className="h-4 w-4" /> Change Password
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                       <LogOut className="h-4 w-4" /> Sign out
                     </DropdownMenuItem>
@@ -379,7 +384,7 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
               </>
             ) : (
               <div className="hidden items-center gap-2 md:flex">
-                <Button variant="ghost" className="rounded-full" onClick={onOpenAuth}>
+                <Button variant="ghost" className="rounded-full" onClick={() => onOpenAuth()}>
                   Sign In
                 </Button>
                 <Button
@@ -482,6 +487,15 @@ export function Navbar({ view, navigate, onOpenAuth }: NavbarProps) {
                         className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-muted"
                       >
                         <Users className="h-4 w-4" /> Conversations
+                      </button>
+                      <button
+                        onClick={() => {
+                          onOpenAuth("change");
+                          setMobileOpen(false);
+                        }}
+                        className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-muted"
+                      >
+                        <KeyRound className="h-4 w-4" /> Change Password
                       </button>
                       <button
                         onClick={() => {

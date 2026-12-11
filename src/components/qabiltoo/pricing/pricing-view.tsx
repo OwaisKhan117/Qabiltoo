@@ -57,7 +57,7 @@ const THEME_ICONS: Record<PlanTheme, typeof Gem> = {
   unlimited: InfinityIcon,
 };
 
-/* ── Duration plan card (Silver / Gold / Assisted) ─────────────────────── */
+/* ── Duration plan card (Platinum / Diamond / Assisted) ────────────────── */
 
 function PlanCard({ plan, index, onChoose }: { plan: Plan; index: number; onChoose: (p: Plan) => void }) {
   const theme = THEME[plan.theme];
@@ -131,7 +131,7 @@ function PlanCard({ plan, index, onChoose }: { plan: Plan; index: number; onChoo
   );
 }
 
-/* ── Unlimited plan card (full-width, premium) ─────────────────────────── */
+/* ── Premium plan card (full-width, top tier) ──────────────────────────── */
 
 function UnlimitedCard({ plan, onChoose }: { plan: Plan; onChoose: (p: Plan) => void }) {
   return (
@@ -168,7 +168,7 @@ function UnlimitedCard({ plan, onChoose }: { plan: Plan; onChoose: (p: Plan) => 
               className="btn-gold-shimmer mt-6 w-full bg-gold-500 font-bold text-emerald-950 hover:bg-gold-400 sm:w-auto sm:px-10"
               onClick={() => onChoose(plan)}
             >
-              Activate Unlimited
+              Activate Premium
             </Button>
           </div>
 
@@ -217,7 +217,7 @@ export function PricingView({ navigate }: { navigate: (v: View) => void }) {
             arabic="الخطط"
             eyebrow="Membership"
             title="Choose your path to nikah"
-            description="Begin free — always. When your search becomes serious, pick a duration: three months, six months, or unlimited until you find your match, insha'Allah."
+            description="Begin free — always. When your search becomes serious, pick a duration: three months, six months, or premium until you find your match, insha'Allah."
           />
           <Reveal delay={0.15} className="mt-8 flex justify-center">
             <p className="inline-flex items-center gap-2 rounded-full border border-gold-500/25 bg-card px-5 py-2.5 text-sm text-muted-foreground shadow-sm">

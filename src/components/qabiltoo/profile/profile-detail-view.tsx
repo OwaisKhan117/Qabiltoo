@@ -9,10 +9,9 @@ import {
   Banknote,
   Ban,
   BookOpen,
-  Bookmark,
-  BookmarkCheck,
   BriefcaseBusiness,
   Cake,
+  Compass,
   Flag,
   Gem,
   GraduationCap,
@@ -25,8 +24,8 @@ import {
   Moon,
   MoonStar,
   PencilLine,
+  Phone,
   Plane,
-  Quote,
   Ruler,
   ShieldCheck,
   Shirt,
@@ -59,7 +58,7 @@ import { VerificationBadge } from "../shared/verification-badge";
 import { TrustRing } from "../shared/trust-ring";
 import { useAuthStore } from "@/lib/qabiltoo/store";
 import { toast } from "@/hooks/use-toast";
-import { displayName, timeAgo, type Profile, type View } from "@/lib/qabiltoo/types";
+import { displayName, tierDisplayName, timeAgo, type Profile, type View } from "@/lib/qabiltoo/types";
 import { cn } from "@/lib/utils";
 
 /* ── Props ──────────────────────────────────────────────────────────── */
@@ -201,8 +200,6 @@ export function ProfileDetailView({
   isOwnProfile,
 }: ProfileDetailViewProps) {
   const user = useAuthStore((s) => s.user);
-  const savedIds = useAuthStore((s) => s.savedIds);
-  const toggleSaved = useAuthStore((s) => s.toggleSaved);
   const reduceMotion = useReducedMotion();
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -212,6 +209,21 @@ export function ProfileDetailView({
   const [reportDetails, setReportDetails] = useState("");
   const [reporting, setReporting] = useState(false);
   const [blocked, setBlocked] = useState(false);
+
+  /* ── View Contact dialog ───────────────────────────────────────────── */
+  interface ContactDetails {
+    phone: string | null;
+    email: string | null;
+    waliName: string | null;
+    waliPhone: string | null;
+    waliRelation: string | null;
+  }
+  type ContactStage = "confirm" | "loading" | "revealed" | "upgrade" | "error";
+  const [contactOpen, setContactOpen] = useState(false);
+  const [contactStage, setContactStage] = useState<ContactStage>("confirm");
+  const [contactInfo, setContactInfo] = useState<ContactDetails | null>(null);
+  const [contactMessage, setContactMessage] = useState<string | null>(null);
+  const [contactsRemaining, setContactsRemaining] = useState<number | null>(null);
 
   const viewRecordedRef = useRef(false);
 
@@ -247,6 +259,84 @@ export function ProfileDetailView({
       return;
     }
     navigate({ name: "chat", withId: p.id });
+  }
+
+  /* ── View Contact (uses the member's plan contact-unlock budget) ─────── */
+
+  async function unlockContact(alreadyUnlocked: boolean) {
+    if (!user) return;
+    setContactStage("loading");
+    try {
+      const res = await fetch("/api/contact-unlocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requesterId: user.id, targetId: id }),
+      });
+      const json = (await res.json()) as {
+        unlocked?: boolean;
+        alreadyUnlocked?: boolean;
+        remaining?: number | null;
+        contact?: ContactDetails;
+        error?: string;
+        upgradeRequired?: boolean;
+      };
+      if (!res.ok) {
+        if (json.upgradeRequired) {
+          setContactStage("upgrade");
+          setContactMessage(json.error ?? null);
+          return;
+        }
+        setContactStage("error");
+        setContactMessage(json.error ?? "We could not unlock the contact details. Please try again.");
+        return;
+      }
+      setContactInfo(json.contact ?? null);
+      setContactsRemaining(json.remaining ?? null);
+      setContactStage("revealed");
+      if (!alreadyUnlocked && !json.alreadyUnlocked) {
+        toast({
+          title: "Contact details revealed",
+          description: "Please introduce yourself respectfully — families appreciate adab.",
+        });
+      }
+    } catch {
+      setContactStage("error");
+      setContactMessage("Something went wrong. Please try again in a moment.");
+    }
+  }
+
+  async function openContact() {
+    if (!user) {
+      toast({
+        title: "Sign in to view contact details",
+        description: "Create your free profile or sign in to continue.",
+      });
+      return;
+    }
+    setContactOpen(true);
+    setContactMessage(null);
+    setContactStage("loading");
+    try {
+      const res = await fetch(`/api/contact-unlocks?requesterId=${encodeURIComponent(user.id)}`);
+      const json = (await res.json()) as {
+        unlocks?: { targetId: string }[];
+        budget?: number | null;
+        remaining?: number | null;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error ?? "Failed");
+      const already = Array.isArray(json.unlocks) && json.unlocks.some((u) => u.targetId === id);
+      setContactsRemaining(json.remaining ?? null);
+      if (already) {
+        // Already unlocked — show the details again, never deduct twice.
+        await unlockContact(true);
+        return;
+      }
+      setContactStage("confirm");
+    } catch (err) {
+      setContactStage("error");
+      setContactMessage(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    }
   }
 
   /* ── Report submit ───────────────────────────────────────────────── */
@@ -347,7 +437,6 @@ export function ProfileDetailView({
   const profile = data.profile;
   const isFemale = profile.gender === "female";
   const name = displayName(profile.fullName);
-  const saved = savedIds.includes(profile.id);
   const photos = profile.photos.length > 0 ? profile.photos : [profile.image];
   const photoLocked = profile.verificationTier === "blue" && !profile.idVerified;
   const hasWali = Boolean(profile.waliName);
@@ -370,6 +459,14 @@ export function ProfileDetailView({
   const practice: { icon: React.ElementType; label: string; value: string }[] = [
     { icon: MoonStar, label: "Sect", value: profile.sect || "Just Muslim" },
     { icon: Sparkles, label: "Religious Level", value: profile.religiousLevel || "—" },
+    {
+      icon: Compass,
+      label: "Maslak",
+      value:
+        profile.maslak === "Other" && profile.maslakOther
+          ? `Other · ${profile.maslakOther}`
+          : profile.maslak || "—",
+    },
     { icon: Moon, label: "Namaz", value: profile.namaz || "—" },
     { icon: BookOpen, label: "Quran", value: profile.quranLevel || "—" },
     ...(isFemale
@@ -525,7 +622,7 @@ export function ProfileDetailView({
                       {profile.tier === "Gold" && <Gem className="h-3 w-3" aria-hidden />}
                       {profile.tier === "Assisted" && <HeartHandshake className="h-3 w-3" aria-hidden />}
                       {profile.tier === "Unlimited" && <InfinityIcon className="h-3 w-3" aria-hidden />}
-                      {profile.tier} Member
+                      {tierDisplayName(profile.tier)} Member
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
@@ -597,26 +694,16 @@ export function ProfileDetailView({
                     {user && user.tier === "Free" ? "Upgrade to Chat" : "Message"}
                   </Button>
                 )}
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => toggleSaved(profile.id)}
-                  aria-pressed={saved}
-                  className={cn(
-                    "rounded-full",
-                    saved && "border-gold-500 text-gold-700 dark:text-gold-400"
-                  )}
-                >
-                  {saved ? (
-                    <>
-                      <BookmarkCheck className="h-4 w-4 fill-current" aria-hidden /> Saved
-                    </>
-                  ) : (
-                    <>
-                      <Bookmark className="h-4 w-4" aria-hidden /> Save for Later
-                    </>
-                  )}
-                </Button>
+                {!isOwnProfile && (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={openContact}
+                    className="h-13 rounded-full border-emerald-700/40 text-emerald-800 hover:bg-emerald-700/10 dark:text-emerald-300"
+                  >
+                    <Phone className="h-5 w-5" aria-hidden /> View Contact
+                  </Button>
+                )}
               </div>
 
               {/* Quick facts */}
@@ -633,9 +720,8 @@ export function ProfileDetailView({
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                         {item.label}
                       </p>
-                      <p className="truncate text-sm font-medium" title={item.value}>
-                        {item.value}
-                      </p>
+                      {/* No truncation — values like "Never Married" always show in full */}
+                      <p className="break-words text-sm font-medium leading-snug">{item.value}</p>
                     </div>
                   </div>
                 ))}
@@ -678,15 +764,6 @@ export function ProfileDetailView({
             </DetailSection>
 
             {/* Partner preference */}
-            {profile.partnerPreference && (
-              <DetailSection title="Partner Preference">
-                <blockquote className="relative rounded-2xl border-l-4 border-gold-500 bg-gold-50/50 py-4 pl-5 pr-4 dark:bg-gold-500/5">
-                  <Quote className="absolute right-4 top-4 h-5 w-5 text-gold-400/50" aria-hidden />
-                  <p className="leading-relaxed text-muted-foreground">{profile.partnerPreference}</p>
-                </blockquote>
-              </DetailSection>
-            )}
-
             {/* Family background */}
             {profile.familyInfo && (
               <DetailSection title="Family Background">
@@ -838,6 +915,142 @@ export function ProfileDetailView({
               )}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── View Contact dialog ───────────────────────────────────────── */}
+      <Dialog open={contactOpen} onOpenChange={(open) => { setContactOpen(open); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-display text-xl">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700/10 dark:bg-emerald-400/10">
+                <Phone className="h-4.5 w-4.5 text-emerald-700 dark:text-emerald-400" aria-hidden />
+              </span>
+              Contact details
+            </DialogTitle>
+            <DialogDescription>
+              {contactStage === "revealed"
+                ? `Contact details of ${name} — please introduce yourself respectfully.`
+                : `Unlock the contact details of ${name} using your plan.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {contactStage === "loading" && (
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking your plan…
+            </div>
+          )}
+
+          {contactStage === "confirm" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-gold-500/25 bg-gold-500/5 px-4 py-3 text-sm text-muted-foreground">
+                This will use <span className="font-semibold text-foreground">1 of your{" "}
+                {contactsRemaining === null
+                  ? "plan's"
+                  : `${contactsRemaining} remaining`}{" "}
+                contact{contactsRemaining === 1 ? "" : "s"}</span>. Once unlocked, their contact
+                details stay available to you at no extra cost.
+              </div>
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button variant="outline" onClick={() => setContactOpen(false)}>
+                  Not now
+                </Button>
+                <Button
+                  onClick={() => unlockContact(false)}
+                  className="bg-emerald-700 font-semibold text-white hover:bg-emerald-800"
+                >
+                  <Phone className="h-4 w-4" aria-hidden /> Unlock Contact
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+
+          {contactStage === "revealed" && contactInfo && (
+            <div className="space-y-3">
+              <dl className="space-y-2.5 rounded-2xl border border-border bg-background/60 p-4 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Phone</dt>
+                  <dd className="font-semibold text-foreground">{contactInfo.phone || "—"}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Email</dt>
+                  <dd className="min-w-0 break-words text-right font-semibold text-foreground">
+                    {contactInfo.email || "—"}
+                  </dd>
+                </div>
+                {contactInfo.waliName && (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">Wali / guardian</dt>
+                      <dd className="font-semibold text-foreground">{contactInfo.waliName}</dd>
+                    </div>
+                    {contactInfo.waliPhone && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Guardian phone</dt>
+                        <dd className="font-semibold text-foreground">{contactInfo.waliPhone}</dd>
+                      </div>
+                    )}
+                    {contactInfo.waliRelation && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Relation</dt>
+                        <dd className="font-semibold text-foreground">{contactInfo.waliRelation}</dd>
+                      </div>
+                    )}
+                  </>
+                )}
+              </dl>
+              {contactsRemaining !== null && (
+                <p className="text-center text-xs text-muted-foreground">
+                  {contactsRemaining} contact{contactsRemaining === 1 ? "" : "s"} remaining on your plan
+                </p>
+              )}
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button variant="outline" onClick={() => setContactOpen(false)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+
+          {contactStage === "upgrade" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-gold-500/30 bg-gold-500/5 px-4 py-4 text-center text-sm text-muted-foreground">
+                <Gem className="mx-auto mb-2 h-6 w-6 text-gold-500" aria-hidden />
+                {contactMessage ??
+                  "Contact-details unlocking is available on paid plans. Upgrade your membership to reveal contact details."}
+              </div>
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button variant="outline" onClick={() => setContactOpen(false)}>
+                  Maybe later
+                </Button>
+                <Button
+                  onClick={() => {
+                    setContactOpen(false);
+                    navigate({ name: "pricing" });
+                  }}
+                  className="btn-gold-shimmer bg-gold-500 font-semibold text-white hover:bg-gold-600"
+                >
+                  <Gem className="h-4 w-4" aria-hidden /> Upgrade Plan
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+
+          {contactStage === "error" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-4 text-sm text-muted-foreground">
+                {contactMessage ?? "We could not unlock the contact details. Please try again."}
+              </div>
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button variant="outline" onClick={() => setContactOpen(false)}>
+                  Close
+                </Button>
+                <Button onClick={openContact} variant="outline">
+                  Try again
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </main>

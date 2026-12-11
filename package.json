@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
     "postinstall": "prisma generate && prisma generate --schema prisma/schema.postgres.prisma",
-    "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
+    "build": "bash scripts/apply-schema.sh && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "db:push": "prisma db push --accept-data-loss",
@@ -14,6 +14,8 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:pg": "prisma migrate deploy --schema prisma/schema.postgres.prisma",
     "db:seed": "bun scripts/seed.ts",
+    "db:seed:cities": "bun scripts/seed-cities.ts",
+    "db:update-plans": "bun scripts/update-plans.ts",
     "db:seed:pg": "bun scripts/seed.ts  # requires DATABASE_URL=postgres://…",
     "db:reset": "prisma migrate reset"
   },

@@ -77,6 +77,23 @@ async function main() {
   const OM = created["Omar Faruqi"];
   const TA = created["Tariq Mahmood"];
 
+  console.log("🕌 Setting maslak on a few demo profiles...");
+  const MASLAK_FOR: Record<string, [string, string?]> = {
+    "Ayesha Siddiqui": ["Deobandi"],
+    "Zaid Ahmed": ["Barelvi"],
+    "Imran Siddique": ["Ahle Hadees"],
+    "Yusuf Patel": ["Tablighi Jamaat"],
+    "Tariq Mahmood": ["Other", "Shafii-leaning household"],
+  };
+  for (const [name, [maslak, other]] of Object.entries(MASLAK_FOR)) {
+    const row = created[name];
+    if (!row) continue;
+    await prisma.profile.update({
+      where: { id: row.id },
+      data: { maslak, maslakOther: other ?? null },
+    });
+  }
+
   console.log("💌 Creating proposals (interests)...");
   const mkInterest = async (from: any, to: any, message: string | null, status: string, hoursAgo: number) =>
     prisma.interest.create({
@@ -202,18 +219,15 @@ async function main() {
   for (const { state, cities } of INDIA_STATES) {
     const st = await prisma.state.create({ data: { name: state } });
     await prisma.city.createMany({
-      data: cities.map((c: string) => ({ name: c, stateId: st.id })),
+      // popular=true marks the curated hubs the State dropdown shows
+      // (GET /api/locations filters on it). The complete town-level dataset
+      // is imported separately: bun scripts/seed-cities.ts
+      data: cities.map((c: string) => ({ name: c, stateId: st.id, popular: true })),
     });
   }
 
   console.log("💳 Seeding the pricing plans...");
   for (const plan of ALL_PLANS) {
-    const unlockFeature = plan.features.find(
-      (f: string) => f.startsWith("Unlock ") && f.includes("Contact Details")
-    );
-    const parsedUnlocks = unlockFeature
-      ? Number.parseInt(unlockFeature.replace(/\D+/g, ""), 10)
-      : 0;
     await prisma.plan.create({
       data: {
         id: plan.id,
@@ -222,7 +236,9 @@ async function main() {
         duration: plan.duration,
         durationMonths: plan.durationMonths,
         price: plan.price,
-        contactUnlocks: plan.tier === "Unlimited" ? -1 : parsedUnlocks,
+        // Single source of truth for the unlock budget (Platinum 30/60,
+        // Diamond 50/120, Assisted 100/180, Premium 200).
+        contactUnlocks: plan.contactUnlocks,
         features: JSON.stringify(plan.features),
         popular: Boolean(plan.popular),
       },
@@ -235,6 +251,13 @@ async function main() {
     Gold: "gold-3m",
     Assisted: "assisted-3m",
     Unlimited: "unlimited",
+  };
+  // Benefits the demo members purchased under the previous catalogue.
+  const LEGACY_BUDGETS: Record<string, number> = {
+    Silver: 15,
+    Gold: 40,
+    Assisted: 60,
+    Unlimited: -1,
   };
   for (const row of Object.values(created) as any[]) {
     if (!row.tier || row.tier === "Free") continue;
@@ -252,6 +275,9 @@ async function main() {
         expiresAt: plan.durationMonths
           ? new Date(startedAt.getTime() + plan.durationMonths * 30 * 24 * 3600 * 1000)
           : null,
+        // Demo members bought their plans under the PREVIOUS catalogue —
+        // freeze those benefits so the new limits never reduce them.
+        contactUnlocksSnapshot: LEGACY_BUDGETS[row.tier] ?? plan.contactUnlocks,
       },
     });
     await prisma.payment.create({

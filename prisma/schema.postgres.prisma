@@ -32,6 +32,12 @@ model User {
   email        String?   @unique
   phone        String?   @unique
   passwordHash String?
+  // True when credentials were set by the admin / auto-generated — the member
+  // must change the password at first login before using the account.
+  mustChangePassword Boolean @default(false)
+  // Bumped on every password change. Other sessions holding an older epoch
+  // are treated as signed out (the client compares the epoch it logged in with).
+  sessionEpoch Int     @default(0)
   role         String    @default("user") // "user" | "admin" — enforced on the backend
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
@@ -59,6 +65,8 @@ model Profile {
   maritalStatus      String
   sect               String?
   religiousLevel     String?
+  maslak             String? // "Deobandi" | "Barelvi" | "Ahle Hadees" | … | "Other" | "Prefer not to say"
+  maslakOther        String? // free-text maslak, set when maslak === "Other"
   namaz              String?
   quranLevel         String?
   hijabBeard         String?
@@ -120,25 +128,31 @@ model Photo {
   @@map("photos")
 }
 
-/// states — all Indian states for the dropdowns.
+/// states — all Indian states for the dropdowns. `code` is the ISO 3166-2
+/// code without the "IN-" prefix (e.g. "MH"), set by scripts/seed-cities.ts.
 model State {
   id     Int    @id @default(autoincrement())
   name   String @unique
+  code   String? @unique
   cities City[]
 
   @@map("states")
 }
 
-/// cities — Indian cities scoped to a state.
+/// cities — Indian cities scoped to a state. Holds the complete imported
+/// dataset; `popular` marks the curated major hubs shown by the legacy
+/// dropdown (GET /api/locations filters on it).
 model City {
-  id      Int   @id @default(autoincrement())
+  id      Int     @id @default(autoincrement())
   name    String
   stateId Int
-  state   State @relation(fields: [stateId], references: [id])
+  popular Boolean @default(false)
+  state   State   @relation(fields: [stateId], references: [id])
 
   @@unique([stateId, name])
   @@index([name])
   @@index([stateId])
+  @@index([stateId, popular, name])
   @@map("cities")
 }
 
@@ -168,6 +182,10 @@ model Subscription {
   status     String    @default("active")
   startedAt  DateTime  @default(now())
   expiresAt  DateTime?
+  // Contact-unlock budget frozen at purchase time. Existing subscribers keep
+  // the benefits they bought even when the plan catalogue changes; null falls
+  // back to the current plan value. -1 = unlimited (legacy Unlimited rows).
+  contactUnlocksSnapshot Int?
   autoRenew  Boolean   @default(false)
   createdAt  DateTime  @default(now())
   profile    Profile   @relation(fields: [profileId], references: [id])

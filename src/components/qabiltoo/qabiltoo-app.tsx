@@ -100,16 +100,44 @@ const loadFramerFeatures = () =>
 function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
   const [view, setView] = useState<View>({ name: "landing" });
   const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "change">("login");
   const [interestTarget, setInterestTarget] = useState<Profile | null>(null);
   const [interestDialogOpen, setInterestDialogOpen] = useState(false);
   const user = useAuthStore((s) => s.user);
   const proposedIds = useAuthStore((s) => s.proposedIds);
   const markProposed = useAuthStore((s) => s.markProposed);
+  const sessionEpoch = useAuthStore((s) => s.sessionEpoch);
+  const logout = useAuthStore((s) => s.logout);
   const queryClient = useQueryClient();
   const viewRef = useRef(view);
+  const sessionCheckedRef = useRef(false);
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
+
+  /* Password changes bump users.sessionEpoch — a persisted session holding an
+     older epoch was signed out (e.g. the password was changed elsewhere). */
+  useEffect(() => {
+    if (sessionCheckedRef.current) return;
+    if (!user || sessionEpoch === null) return;
+    sessionCheckedRef.current = true;
+    fetch("/api/auth/session-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profileId: user.id, epoch: sessionEpoch }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { valid?: boolean } | null) => {
+        if (j && j.valid === false) {
+          logout();
+          toast({
+            title: "Session ended",
+            description: "Your password was changed — please sign in again.",
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [user, sessionEpoch, logout]);
 
   const navigate = useCallback((next: View) => {
     setView(next);
@@ -246,7 +274,10 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
     [markProposed, user]
   );
 
-  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const openAuth = useCallback((mode: "login" | "change" = "login") => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -390,6 +421,7 @@ function QabiltooShell({ initial }: { initial?: QabiltooInitialData }) {
 
       <AuthDialog
         open={authOpen}
+        initialMode={authMode}
         onOpenChange={setAuthOpen}
         onGoRegister={() => navigate({ name: "register" })}
         onLoggedIn={(profile) => {

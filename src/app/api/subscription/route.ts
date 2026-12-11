@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
           title: `${plan.name} activated`,
           body:
             plan.durationMonths === null
-              ? "Your Unlimited membership is active until you find your match — chat is now unlocked. Barakallahu feek."
-              : `Your ${plan.duration} membership is active — chat is now unlocked. Barakallahu feek.`,
+              ? `Your ${plan.shortName} membership is active until you find your match — chat is now unlocked. Barakallahu feek.`
+              : `Your ${plan.duration} ${plan.shortName} membership is active — chat is now unlocked. Barakallahu feek.`,
         },
       }),
       db.subscription.create({
@@ -76,6 +76,9 @@ export async function POST(req: NextRequest) {
           status: "active",
           startedAt: now,
           expiresAt,
+          // Freeze the purchased benefit: this subscription keeps its unlock
+          // budget even if the plan catalogue changes later.
+          contactUnlocksSnapshot: plan.contactUnlocks || null,
         },
       }),
     ]);

@@ -9,10 +9,14 @@ export const dynamic = "force-dynamic";
  * Contact-details unlocks — enforced at the query level:
  *
  *  • Free members cannot unlock contact details (upgrade required).
- *  • Paid plans carry a per-plan unlock budget (15/30 Silver, 40/80 Gold,
- *    60/120 Assisted, Unlimited ∞) read from the plans table via the member's
- *    active subscription. Unlocks spent during the current subscription count
- *    against that budget; Unlimited counts all-time.
+ *  • Paid plans carry a per-plan unlock budget (30/60 Platinum, 50/120
+ *    Diamond, 100/180 Assisted, 200 Premium) read from the plans table via
+ *    the member's active subscription. Unlocks spent during the current
+ *    subscription count against that budget; the Premium plan counts
+ *    against its 200-contact allowance all-time.
+ *  • Active subscriptions keep the budget frozen at purchase time
+ *    (contactUnlocksSnapshot) — plan catalogue changes never reduce the
+ *    benefits existing subscribers already paid for, until expiry.
  *  • Re-unlocking the same member never spends twice (unique pair).
  *  • Unlocks only travel between a groom and a bride.
  *
@@ -21,10 +25,10 @@ export const dynamic = "force-dynamic";
  */
 
 const TIER_BUDGETS: Record<string, number> = {
-  Silver: 15,
-  Gold: 40,
-  Assisted: 60,
-  Unlimited: -1, // unlimited
+  Silver: 30,
+  Gold: 50,
+  Assisted: 100,
+  Unlimited: 200,
 };
 
 const unlockSchema = z.object({
@@ -34,6 +38,16 @@ const unlockSchema = z.object({
 
 function budgetForTier(tier: string): number {
   return TIER_BUDGETS[tier] ?? 0;
+}
+
+/** Active subscription → frozen budget, else the current plan, else tier fallback. */
+function budgetFor(
+  subscription: { contactUnlocksSnapshot: number | null; plan: { contactUnlocks: number } } | null,
+  tier: string
+): number {
+  if (!subscription) return budgetForTier(tier);
+  const snap = subscription.contactUnlocksSnapshot;
+  return snap !== null && snap !== undefined ? snap : subscription.plan.contactUnlocks;
 }
 
 export async function GET(req: NextRequest) {
@@ -64,14 +78,23 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const budget = subscription
-      ? subscription.plan.contactUnlocks
-      : budgetForTier(requester.tier);
+    const budget = budgetFor(subscription, requester.tier);
+
+    // Unlocks spent in the current subscription window (all-time for legacy
+    // unlimited snapshots) → how many contacts the member can still unlock.
+    const since = subscription ? subscription.startedAt : new Date(0);
+    const used =
+      budget === -1
+        ? await db.contactUnlock.count({ where: { requesterId } })
+        : await db.contactUnlock.count({
+            where: { requesterId, createdAt: { gte: since } },
+          });
 
     return NextResponse.json({
       unlocks: unlocks.map((u) => ({ targetId: u.targetId, at: u.createdAt })),
       total: unlocks.length,
       budget,
+      remaining: budget === -1 ? null : Math.max(0, budget - used),
     });
   } catch (error) {
     console.error("GET /api/contact-unlocks error:", error);
@@ -150,9 +173,7 @@ export async function POST(req: NextRequest) {
       orderBy: { startedAt: "desc" },
       include: { plan: true },
     });
-    const budget = subscription
-      ? subscription.plan.contactUnlocks
-      : budgetForTier(requester.tier);
+    const budget = budgetFor(subscription, requester.tier);
 
     if (budget === 0) {
       return NextResponse.json(
@@ -171,10 +192,18 @@ export async function POST(req: NextRequest) {
       where: { requesterId_targetId: { requesterId, targetId } },
     });
     if (existing) {
+      // Accurate remaining count — never deduct a second unlock for the same pair.
+      const since = subscription ? subscription.startedAt : new Date(0);
+      const used =
+        budget === -1
+          ? await db.contactUnlock.count({ where: { requesterId } })
+          : await db.contactUnlock.count({
+              where: { requesterId, createdAt: { gte: since } },
+            });
       return NextResponse.json({
         unlocked: true,
         alreadyUnlocked: true,
-        remaining: budget === -1 ? null : Math.max(0, budget - 1),
+        remaining: budget === -1 ? null : Math.max(0, budget - used),
         contact: {
           phone: target.phone,
           email: target.email,

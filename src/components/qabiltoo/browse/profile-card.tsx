@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
-  Bookmark,
-  BookmarkCheck,
   BriefcaseBusiness,
   Check,
   Gem,
@@ -19,7 +17,6 @@ import { BlurredPhoto } from "../shared/blurred-photo";
 import { VerificationBadge } from "../shared/verification-badge";
 import { ParallaxCard } from "../shared/parallax-card";
 import { displayName, type Profile } from "@/lib/qabiltoo/types";
-import { useAuthStore } from "@/lib/qabiltoo/store";
 import { cn } from "@/lib/utils";
 
 /* ── Photo with graceful fallback (missing files → default placeholder) ── */
@@ -53,45 +50,6 @@ function ProfilePhoto({
       onError={() => setSrc(placeholder)}
       className={cn("object-cover", className)}
     />
-  );
-}
-
-/* ── Save-for-later bookmark with satisfying micro-animation ───────── */
-
-function SaveButton({ profile, floating = false }: { profile: Profile; floating?: boolean }) {
-  const savedIds = useAuthStore((s) => s.savedIds);
-  const toggleSaved = useAuthStore((s) => s.toggleSaved);
-  const saved = savedIds.includes(profile.id);
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <motion.button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        toggleSaved(profile.id);
-      }}
-      aria-pressed={saved}
-      aria-label={saved ? `Remove ${displayName(profile.fullName)} from saved profiles` : `Save ${displayName(profile.fullName)} for later`}
-      animate={saved && !reduceMotion ? { scale: [1, 1.35, 1] } : { scale: 1 }}
-      transition={{ duration: 0.38, ease: [0.34, 1.56, 0.64, 1] }}
-      whileTap={reduceMotion ? undefined : { scale: 0.82 }}
-      className={cn(
-        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors",
-        floating
-          ? saved
-            ? "bg-gold-500 text-white shadow-md"
-            : "bg-white/90 text-charcoal/70 shadow-sm hover:bg-white hover:text-gold-600"
-          : "border border-border bg-background/60 text-muted-foreground hover:border-gold-400 hover:text-gold-600",
-        saved && !floating && "border-gold-500 text-gold-600"
-      )}
-    >
-      {saved ? (
-        <BookmarkCheck className="h-4 w-4 fill-current" aria-hidden />
-      ) : (
-        <Bookmark className="h-4 w-4" aria-hidden />
-      )}
-    </motion.button>
   );
 }
 
@@ -185,7 +143,6 @@ export function ProfileCard({
         </span>
         <span className="absolute right-3 top-3 z-10 flex items-center gap-2">
           <VerificationBadge tier={profile.verificationTier} />
-          <SaveButton profile={profile} floating />
         </span>
 
         {/* overlay button to view profile */}
@@ -310,7 +267,6 @@ export function ProfileCardRow({
           View Profile
         </Button>
         <ProposalButton profile={profile} isInterested={isInterested} onSendInterest={onSendInterest} />
-        <SaveButton profile={profile} />
       </div>
     </motion.article>
   );

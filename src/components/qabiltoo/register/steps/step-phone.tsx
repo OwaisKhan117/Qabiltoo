@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Phone, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Phone, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -13,6 +13,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAuthStore } from "@/lib/qabiltoo/store";
 import {
   displayName,
+  passwordIssue,
   type OtpSendResponse,
   type OtpVerifyResponse,
   type View,
@@ -23,7 +24,7 @@ import type { StepProps } from "../onboarding";
 
 type VerifyData = OtpVerifyResponse & { isNew?: boolean };
 
-/** Step 2 — Phone verification (demo OTP) */
+/** Step 2 — Phone verification (demo OTP) + login password for new accounts */
 export function StepPhone({
   data,
   update,
@@ -36,7 +37,7 @@ export function StepPhone({
   const [national, setNational] = useState(
     data.phone.startsWith("+91") ? data.phone.slice(3) : ""
   );
-  const [phase, setPhase] = useState<"input" | "code">("input");
+  const [phase, setPhase] = useState<"input" | "code" | "password">("input");
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [devCode, setDevCode] = useState<string | null>(null);
@@ -44,6 +45,9 @@ export function StepPhone({
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   /* 60s resend countdown (self-chaining timeout) */
   useEffect(() => {
@@ -115,13 +119,29 @@ export function StepPhone({
         navigate({ name: "browse" });
         return;
       }
-      /* New member — onboarding continues */
-      onNext();
+      /* New member — set the login password, then onboarding continues */
+      setIsNewAccount(true);
+      setPhase("password");
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
       setVerifying(false);
     }
+  }
+
+  /* Password chosen by the user — username will be their mobile number. */
+  function confirmPassword() {
+    const issue = passwordIssue(data.password);
+    if (issue) {
+      setPasswordError(issue);
+      return;
+    }
+    if (data.password !== data.passwordConfirm) {
+      setPasswordError("Passwords do not match. Please re-enter them.");
+      return;
+    }
+    setPasswordError(null);
+    onNext();
   }
 
   return (
@@ -175,7 +195,7 @@ export function StepPhone({
             hint={phoneValid ? undefined : "Enter a valid 10-digit mobile number"}
           />
         </div>
-      ) : (
+      ) : phase === "code" ? (
         <div className="mt-6 max-w-md space-y-5">
           <p className="text-sm text-muted-foreground">
             Code sent to{" "}
@@ -250,6 +270,99 @@ export function StepPhone({
             nextLabel="Verify"
             busy={verifying}
             nextDisabled={otp.length !== 4}
+          />
+        </div>
+      ) : (
+        /* ── Password phase — new accounts choose their login password ── */
+        <div className="mt-6 max-w-md space-y-5">
+          <p className="text-sm text-muted-foreground">
+            Phone verified. Now create the password for your account — your username is your
+            mobile number{" "}
+            <span className="font-medium text-foreground">
+              +91 {national.slice(0, 5)} {national.slice(5)}
+            </span>
+            .
+          </p>
+
+          <div className="space-y-2">
+            <label htmlFor="ob-password" className="text-sm font-medium leading-none">
+              Password
+            </label>
+            <div className="relative">
+              <Input
+                id="ob-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="At least 8 characters, letters and numbers"
+                value={data.password}
+                onChange={(e) => update({ password: e.target.value.slice(0, 128) })}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="ob-password-confirm" className="text-sm font-medium leading-none">
+              Confirm password
+            </label>
+            <div className="relative">
+              <Input
+                id="ob-password-confirm"
+                type={showConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                value={data.passwordConfirm}
+                onChange={(e) => update({ passwordConfirm: e.target.value.slice(0, 128) })}
+                className="pr-10"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") confirmPassword();
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? "Hide password" : "Show password"}
+                aria-pressed={showConfirm}
+                className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {showConfirm ? (
+                  <EyeOff className="h-4 w-4" aria-hidden />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden />
+                )}
+              </button>
+            </div>
+            {passwordError && <FieldError>{passwordError}</FieldError>}
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />
+              Minimum 8 characters with at least one letter and one number. Stored only as a
+              bcrypt hash — never in plain text.
+            </p>
+          </div>
+
+          <StepNav
+            onBack={() => {
+              setPhase("code");
+              setPasswordError(null);
+            }}
+            onNext={confirmPassword}
+            nextLabel="Continue"
+            busy={verifying}
+            nextDisabled={!data.password || !data.passwordConfirm}
+            hint={data.password ? (passwordIssue(data.password) ?? undefined) : undefined}
           />
         </div>
       )}

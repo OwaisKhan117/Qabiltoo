@@ -8,9 +8,9 @@ interface AuthState {
   user: Profile | null;
   setUser: (user: Profile | null) => void;
   logout: () => void;
-  /** Profile ids saved via "Save for Later" hearts */
-  savedIds: string[];
-  toggleSaved: (id: string) => void;
+  /** users.sessionEpoch at login — a mismatch means this session was logged out. */
+  sessionEpoch: number | null;
+  setSessionEpoch: (epoch: number | null) => void;
   /** Ids of profiles this user has sent a proposal to (optimistic) */
   proposedIds: string[];
   markProposed: (id: string) => void;
@@ -21,14 +21,9 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       setUser: (user) => set({ user }),
-      logout: () => set({ user: null }),
-      savedIds: [],
-      toggleSaved: (id) =>
-        set((s) => ({
-          savedIds: s.savedIds.includes(id)
-            ? s.savedIds.filter((x) => x !== id)
-            : [...s.savedIds, id],
-        })),
+      logout: () => set({ user: null, sessionEpoch: null }),
+      sessionEpoch: null,
+      setSessionEpoch: (epoch) => set({ sessionEpoch: epoch }),
       proposedIds: [],
       markProposed: (id) =>
         set((s) => ({

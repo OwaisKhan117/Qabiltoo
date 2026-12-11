@@ -41,6 +41,7 @@ import { VERIFICATION_TIER_META } from "@/lib/qabiltoo/types";
 import {
   INCOME_BRACKETS,
   MARITAL_STATUSES,
+  MASLAK_OPTIONS,
   SECTS,
   type Profile,
   type ProfilesResponse,
@@ -71,6 +72,7 @@ interface Filters {
   country: string;
   maritalStatus: string;
   sect: string;
+  maslak: string;
   education: string;
   profession: string;
   income: string;
@@ -89,6 +91,7 @@ const DEFAULT_FILTERS: Filters = {
   country: "all",
   maritalStatus: "all",
   sect: "all",
+  maslak: "all",
   education: "",
   profession: "",
   income: "all",
@@ -183,6 +186,7 @@ export function BrowseView({
     if (filters.country !== "all") sp.set("country", filters.country);
     if (filters.maritalStatus !== "all") sp.set("maritalStatus", filters.maritalStatus);
     if (filters.sect !== "all") sp.set("sect", filters.sect);
+    if (filters.maslak !== "all") sp.set("maslak", filters.maslak);
     if (filters.income !== "all") sp.set("income", filters.income);
     if (filters.relocate) sp.set("relocate", "true");
     if (filters.verificationTier !== "all") sp.set("verificationTier", filters.verificationTier);
@@ -253,6 +257,7 @@ export function BrowseView({
     if (filters.country !== "all") count++;
     if (filters.maritalStatus !== "all") count++;
     if (filters.sect !== "all") count++;
+    if (filters.maslak !== "all") count++;
     if (filters.education.trim()) count++;
     if (filters.profession.trim()) count++;
     if (filters.income !== "all") count++;
@@ -405,6 +410,23 @@ export function BrowseView({
           <SelectContent>
             <SelectItem value="all">Any</SelectItem>
             {SECTS.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Maslak</Label>
+        <Select value={filters.maslak ?? "all"} onValueChange={(v) => updateFilter("maslak", v)}>
+          <SelectTrigger aria-label="Maslak">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any</SelectItem>
+            {MASLAK_OPTIONS.map((s) => (
               <SelectItem key={s} value={s}>
                 {s}
               </SelectItem>

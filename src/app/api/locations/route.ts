@@ -24,10 +24,18 @@ export async function GET() {
     }
 
     const states = await db.state.findMany({
+      // The tables also hold the complete imported dataset (4,300+ towns from
+      // scripts/seed-cities.ts). Filtering on `popular` keeps this dropdown
+      // payload exactly the curated hub set it has always been.
+      where: { cities: { some: { popular: true } } },
       orderBy: { name: "asc" },
       select: {
         name: true,
-        cities: { orderBy: { name: "asc" }, select: { name: true } },
+        cities: {
+          where: { popular: true },
+          orderBy: { name: "asc" },
+          select: { name: true },
+        },
       },
     });
 
